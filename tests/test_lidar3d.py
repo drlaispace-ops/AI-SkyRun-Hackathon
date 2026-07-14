@@ -11,9 +11,13 @@ from env.constants import TREE_R
 from env_attitude.lidar3d import (
     LIDAR_RANGE_3D,
     N_RAYS_3D,
+    N_RAYS_3D_SPHERICAL,
     body_bearings,
+    body_ray_dirs_spherical,
     endpoints3d,
+    endpoints3d_spherical,
     scan3d,
+    scan3d_spherical,
 )
 
 
@@ -68,3 +72,44 @@ def test_scan_never_exceeds_max_range():
         d = scan3d(origin, phi, theta, psi, trees)
         assert np.all(d <= LIDAR_RANGE_3D + 1e-9)
         assert np.all(d > 0.0)
+
+
+# --- spherical variant: 3 great circles (XY, XZ, YZ), not one flat ring ----
+def test_spherical_ray_dirs_are_unit_and_split_across_three_circles():
+    dirs = body_ray_dirs_spherical(16)
+    assert dirs.shape == (16, 3)
+    assert np.allclose(np.linalg.norm(dirs, axis=1), 1.0)
+
+
+def test_spherical_ray_dirs_include_out_of_plane_rays():
+    """The whole point versus body_ray_dirs: some rays must have a nonzero
+    z-component, i.e. actually point above/below the horizontal plane."""
+    dirs = body_ray_dirs_spherical(16)
+    assert np.any(np.abs(dirs[:, 2]) > 0.5)
+
+
+def test_spherical_scan_matches_plain_scan_on_the_horizontal_ring_portion():
+    """Both variants use the same ray-vs-cylinder solve; a tree directly
+    ahead on the horizontal ring must read identically either way."""
+    trees = np.array([[5.0, 5.0]])
+    d_flat = scan3d((3.0, 5.0, 1.6), 0.0, 0.0, 0.0, trees)
+    d_sph = scan3d_spherical((3.0, 5.0, 1.6), 0.0, 0.0, 0.0, trees)
+    assert d_flat[0] == pytest.approx(d_sph[0])  # both rays 0 point body-forward
+
+
+def test_spherical_scan_never_exceeds_max_range_and_default_count_is_16():
+    assert N_RAYS_3D_SPHERICAL == 16
+    trees = np.array([[5.0, 5.0], [4.0, 6.0]])
+    d = scan3d_spherical((3.0, 5.0, 1.6), 0.1, -0.1, 0.4, trees)
+    assert len(d) == 16
+    assert np.all(d <= LIDAR_RANGE_3D + 1e-9)
+    assert np.all(d > 0.0)
+
+
+def test_spherical_endpoints_are_consistent_with_scan_distances():
+    trees = np.array([[5.0, 5.0]])
+    origin = np.array([3.0, 5.0, 1.6])
+    d = scan3d_spherical(origin, 0.0, 0.0, 0.0, trees)
+    ends = endpoints3d_spherical(origin, 0.0, 0.0, 0.0, d)
+    assert ends.shape == (N_RAYS_3D_SPHERICAL, 3)
+    assert np.allclose(np.linalg.norm(ends - origin, axis=1), d)

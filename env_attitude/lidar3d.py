@@ -96,3 +96,63 @@ def endpoints3d(origin_xyz: np.ndarray, phi: float, theta: float, psi: float,
     R = rotation_matrix(phi, theta, psi)
     world_dirs = body_dirs @ R.T
     return np.asarray(origin_xyz) + world_dirs * dists[:, None]
+
+
+# --- true spherical variant: 3 great circles instead of one flat ring ------
+# ``body_ray_dirs`` above is a single ring in the body's XY plane -- it can
+# never sense straight up/down or anything off that one plane, no matter how
+# the body tilts, because the ring tilts as a whole rigid disc with it. This
+# is the richer sensor sketched on the whiteboard: 16 rays split across three
+# mutually orthogonal great circles (XY, XZ, YZ), giving genuine coverage in
+# every direction, not just "around" the body. Kept separate from
+# ``body_ray_dirs``/``scan3d`` rather than replacing them: the trained
+# tabular/hybrid agents (agent/qtable_attitude.py, agent/hybrid_attitude.py)
+# were tuned against the flat-ring sensor and its horizontal "bearing"
+# semantics, which don't carry over cleanly to rays pointing up or down.
+N_RAYS_3D_SPHERICAL = 16
+
+
+def body_ray_dirs_spherical(n_rays: int = N_RAYS_3D_SPHERICAL) -> np.ndarray:
+    """(n_rays, 3) unit directions in the BODY frame, split as evenly as
+    possible across the XY (horizontal ring, as before), XZ (forward-up) and
+    YZ (right-up) great circles."""
+    base, extra = divmod(n_rays, 3)
+    counts = [base + (1 if i < extra else 0) for i in range(3)]
+    dirs = []
+    for i in range(counts[0]):
+        a = 2.0 * np.pi * i / counts[0]
+        dirs.append([np.cos(a), np.sin(a), 0.0])
+    for i in range(counts[1]):
+        a = 2.0 * np.pi * i / counts[1]
+        dirs.append([np.cos(a), 0.0, np.sin(a)])
+    for i in range(counts[2]):
+        a = 2.0 * np.pi * i / counts[2]
+        dirs.append([0.0, np.cos(a), np.sin(a)])
+    return np.array(dirs, dtype=np.float64)
+
+
+def scan3d_spherical(origin_xyz: np.ndarray, phi: float, theta: float, psi: float,
+                     trees: np.ndarray, n_rays: int = N_RAYS_3D_SPHERICAL,
+                     max_range: float = LIDAR_RANGE_3D) -> np.ndarray:
+    """Like ``scan3d``, but over the 3-great-circle spherical ray set."""
+    origin = np.asarray(origin_xyz, dtype=np.float64)
+    body_dirs = body_ray_dirs_spherical(n_rays)
+    R = rotation_matrix(phi, theta, psi)
+    world_dirs = body_dirs @ R.T
+
+    out = np.full(len(body_dirs), max_range, dtype=np.float64)
+    for i, d in enumerate(world_dirs):
+        best = np.inf
+        for t_xy in trees:
+            best = min(best, _ray_cylinder(origin, d, np.asarray(t_xy), TREE_R, TREE_H))
+        out[i] = min(best, max_range)
+    return out
+
+
+def endpoints3d_spherical(origin_xyz: np.ndarray, phi: float, theta: float, psi: float,
+                          dists: np.ndarray) -> np.ndarray:
+    """(n_rays, 3) world-space endpoints for the spherical ray set."""
+    body_dirs = body_ray_dirs_spherical(len(dists))
+    R = rotation_matrix(phi, theta, psi)
+    world_dirs = body_dirs @ R.T
+    return np.asarray(origin_xyz) + world_dirs * dists[:, None]
