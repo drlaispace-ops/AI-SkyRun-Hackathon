@@ -34,7 +34,14 @@ from env_attitude.constants import (
     TIME_MARGIN,
 )
 from env_attitude.lidar2d import scan2d
-from env_attitude.lidar3d import LIDAR_RANGE_3D, N_RAYS_3D, scan3d
+from env_attitude.lidar3d import (
+    LIDAR_RANGE_3D,
+    N_CIRCLES_DENSE,
+    N_RAYS_3D,
+    RAYS_PER_CIRCLE_DENSE,
+    scan3d,
+    scan3d_dense,
+)
 from env_attitude.mapping import BeliefMap
 from env_attitude.occupancy import collides, collides_oriented
 from env_attitude.online_planner import OnlinePlanner, PlannerConfig
@@ -155,6 +162,19 @@ class AttitudeEnv:
         """
         phi, theta, psi = self.attitude
         return scan3d(self.xyz, phi, theta, psi, self._ref.trees, n_rays=n_rays, max_range=max_range)
+
+    def lidar_scan_dense(self, n_circles: int = N_CIRCLES_DENSE,
+                        rays_per_circle: int = RAYS_PER_CIRCLE_DENSE,
+                        max_range: float = LIDAR_RANGE_3D) -> np.ndarray:
+        """Dense multi-great-circle 3D LIDAR reading (64 rays by default) at
+        the current true state -- same sensor trust boundary as
+        ``lidar_scan()`` (a range return, never the tree coordinates
+        themselves), just a denser ray set. Used by
+        ``agent.pirouette_attitude``.
+        """
+        phi, theta, psi = self.attitude
+        return scan3d_dense(self.xyz, phi, theta, psi, self._ref.trees,
+                            n_circles=n_circles, rays_per_circle=rays_per_circle, max_range=max_range)
 
     # -- observation --------------------------------------------------------
     def _obs(self) -> np.ndarray:

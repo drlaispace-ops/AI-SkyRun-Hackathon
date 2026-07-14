@@ -328,3 +328,64 @@ replan, re-anchor -- works and is invariant-2-compliant end to end (see
 the offline case, exactly as it should be: not knowing the map costs
 something real, measured here in tracking error, and this repo would rather
 report that plainly than dress up a partial mitigation as a solved problem.
+
+## Tier-A+: the pirouette that physics vetoed (`agent/pirouette_attitude.py`)
+
+The most instructive negative result in this kit. The setup: the drone's
+body is a rollable ellipsoid (`env_attitude/occupancy.py`'s
+`presented_half_width`: full rotor span `R_BODY=0.25` level, thin edge
+`H_BODY=0.08` at knife-edge), so rolling toward `PHI_MAX_PIROUETTE=85 deg`
+shrinks the width it presents to a gap -- and a gate narrower than the
+level-flight footprint (`TREE_R+R_BODY=0.65`) but wider than the knife-edge
+one (`TREE_R+H_BODY=0.48`) *should* be threadable by banking hard. A dense
+64-ray LIDAR (`lidar3d.scan3d_dense`, 8 great circles x 8 rays -- measured
+~417us/scan, ~2% of one core at the 50Hz tick, so ray count is not a real
+constraint) senses the gap; a tiny 9-state x 7-action Q-table
+(`pirouette_state` = bin(lidar_min) x bin(own |phi|), roll targets
+0/+-30/+-60/+-85 deg) decides how hard to bank, on top of the same proven PD
+that stabilizes everything else in this kit. A three-stage curriculum
+(`env_attitude/scenarios_pirouette.py`: clearances 0.75/0.58/0.50, each
+stage's required roll derived from real geometry by `gap_required_roll` --
+0 deg, 47.1 deg, 75.3 deg) trains it, transfer vs. from-scratch, 10 seeds
+each: `experiments/report_pirouette_curriculum.py`.
+
+**Result: 0/10 transfer, 0/10 scratch.** But unlike the hybrid section's
+1/10 (a convergence problem), this zero has a *diagnosed physical root
+cause*, established by scripted-oracle probes (no learning involved --
+hand-coded "roll to X deg when lidar_min < Y" policies):
+
+| probe | outcome |
+|---|---|
+| roll to 85 deg at lidar_min<0.9, pirouette gate | COLLISION (roll only reached ~46 deg by the gate) |
+| roll to 80 deg, trigger at 2.4m (earliest possible) | DEPARTED -- banked drone slides off the corridor |
+| same, with the 1.0m deviation envelope REMOVED | drifts 30+ metres sideways, never reaches the gate |
+| straight stage (0.75m, no roll needed) | SUCCESS -- the plumbing itself is fine |
+
+The physics: **a bank in straight flight is inherently unbalanced.** In a
+coordinated turn, the tilted thrust's lateral component supplies centripetal
+force; flying *straight* while banked leaves that same component
+(`g*sin(phi)` -- ~7 m/s^2 at 45 deg, ~9.7 at 80 deg) with nothing to oppose
+it, so the drone accelerates sideways into the very trunk it banked toward,
+while its vertical support simultaneously collapses to `cos(phi)` of hover.
+A real knife-edge pass survives this only by thrust vectoring -- `T =
+mg/cos(phi)`, i.e. 1.5x hover for this kit's "angled" gate (47 deg) and 3.9x
+for the "pirouette" gate (75 deg) -- and thrust is *fixed at hover* in this
+track by explicit original design (the time-boxing decision that kept the
+action space at 27 torque triples). With this kit's roll authority
+(`D_TAU=0.01` N*m on `I=3e-3` kg*m^2, ~3.3 rad/s^2), reaching 75 deg takes
+~1.2s, by which point the unopposed slide has already carried the vehicle
+out of the corridor. No policy -- learned or scripted -- can pass; the 0/10
+is the environment telling the truth, not the RL failing to find an answer.
+
+What survives this result: the sensor (64-ray dense LIDAR), the
+orientation-aware collision model, the 9x7 state/action design and its
+invariant guards (`tests/test_invariants_pirouette.py` structurally enforces
+that dense sensing never widens the learned state -- `pirouette_state` may
+extract only `lidar.min()` and own roll, no per-ray indexing), and the
+curriculum/report infrastructure are all built, tested, and reusable. The
+one missing prerequisite is physical, not algorithmic: **thrust as a fourth
+action channel** (even 2 discrete levels, hover and ~2x hover, would make
+the 47-deg "angled" gate physically feasible at `T=1.47x`). That is the
+honest cost of the original fixed-thrust simplification, now measured
+precisely -- and the natural next experiment for anyone extending this
+track.

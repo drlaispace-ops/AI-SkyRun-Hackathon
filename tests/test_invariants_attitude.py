@@ -66,7 +66,7 @@ class AttitudeBlindEnv:
     """Exposes exactly the API a learner is allowed to touch. No physical
     state (xyz/attitude/trees), ever."""
 
-    _ALLOWED = {"n_actions", "obs_dim", "reset", "step"}
+    _ALLOWED = {"n_actions", "obs_dim", "reset", "step", "lidar_scan", "lidar_scan_dense"}
 
     def __init__(self, env: AttitudeEnv):
         object.__setattr__(self, "_env", env)

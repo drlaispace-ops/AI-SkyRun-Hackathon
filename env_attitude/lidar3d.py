@@ -16,6 +16,8 @@ agent effort to sense and act on it) where a raw coordinate is not.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from env.constants import TREE_R
@@ -153,6 +155,82 @@ def endpoints3d_spherical(origin_xyz: np.ndarray, phi: float, theta: float, psi:
                           dists: np.ndarray) -> np.ndarray:
     """(n_rays, 3) world-space endpoints for the spherical ray set."""
     body_dirs = body_ray_dirs_spherical(len(dists))
+    R = rotation_matrix(phi, theta, psi)
+    world_dirs = body_dirs @ R.T
+    return np.asarray(origin_xyz) + world_dirs * dists[:, None]
+
+
+# --- dense variant: 8 great circles x 8 rays = 64, for gap-shape judgment --
+# ``body_ray_dirs_spherical`` above is 3 FIXED axis-aligned circles (XY, XZ,
+# YZ) -- a coarse, if genuinely 3D, sampling. This is a denser generalisation:
+# ``n_circles`` great circles, all sharing the body-X (forward) axis as a
+# common diameter -- like meridians of a globe with body-X as the polar axis
+# -- swept through evenly-spaced rotations about that axis, each carrying
+# ``rays_per_circle`` points. Measured on this machine: even 64 rays costs
+# ~417us/scan (~2% of one CPU core at this env's 50Hz tick) -- real-time cost
+# is not the constraint. What IS a real constraint (see agent/pirouette_attitude.py):
+# dense sensing must never translate into a large LEARNED state -- naively
+# binning even 16 rays at 3 bins each would be 3**16 ~= 43M states, a direct
+# regression to the state-space blowup agent/qtable_attitude.py's README
+# section already documents as a failure mode. The guidance layer built on
+# top of this sensor extracts a small, fixed number of scalars from the scan
+# (lidar.min() and the agent's own attitude) regardless of n_rays.
+N_CIRCLES_DENSE = 8
+RAYS_PER_CIRCLE_DENSE = 8
+N_RAYS_3D_DENSE = N_CIRCLES_DENSE * RAYS_PER_CIRCLE_DENSE  # 64
+
+
+def body_ray_dirs_dense(n_circles: int = N_CIRCLES_DENSE,
+                        rays_per_circle: int = RAYS_PER_CIRCLE_DENSE) -> np.ndarray:
+    """(n_circles*rays_per_circle, 3) unit directions in the BODY frame.
+
+    Circle ``k`` is the XZ great circle (``[cos a, 0, sin a]``) rotated about
+    the body-X axis by ``beta_k = pi*k/n_circles`` -- sweeping ``k`` from 0 to
+    ``n_circles-1`` covers betas in ``[0, pi)``; a further +pi would just
+    retrace the same set of great circles in the opposite direction, so this
+    range alone already gives every distinct circle through the X axis.
+
+    ``k=0`` (beta=0) recovers ``body_ray_dirs_spherical``'s XZ circle exactly.
+    For ``n_circles=8``, ``k=4`` (beta=pi/2) recovers its XY (horizontal) ring
+    (up to a y-sign convention, since this construction parametrises the
+    swept circles oppositely -- still the identical *set* of directions).
+    """
+    dirs = []
+    for k in range(n_circles):
+        beta = math.pi * k / n_circles
+        cb, sb = math.cos(beta), math.sin(beta)
+        for i in range(rays_per_circle):
+            a = 2.0 * math.pi * i / rays_per_circle
+            ca, sa = math.cos(a), math.sin(a)
+            dirs.append([ca, -sa * sb, sa * cb])
+    return np.array(dirs, dtype=np.float64)
+
+
+def scan3d_dense(origin_xyz: np.ndarray, phi: float, theta: float, psi: float,
+                 trees: np.ndarray, n_circles: int = N_CIRCLES_DENSE,
+                 rays_per_circle: int = RAYS_PER_CIRCLE_DENSE,
+                 max_range: float = LIDAR_RANGE_3D) -> np.ndarray:
+    """Like ``scan3d``/``scan3d_spherical``, but over the dense multi-great-circle
+    ray set (64 rays by default)."""
+    origin = np.asarray(origin_xyz, dtype=np.float64)
+    body_dirs = body_ray_dirs_dense(n_circles, rays_per_circle)
+    R = rotation_matrix(phi, theta, psi)
+    world_dirs = body_dirs @ R.T
+
+    out = np.full(len(body_dirs), max_range, dtype=np.float64)
+    for i, d in enumerate(world_dirs):
+        best = np.inf
+        for t_xy in trees:
+            best = min(best, _ray_cylinder(origin, d, np.asarray(t_xy), TREE_R, TREE_H))
+        out[i] = min(best, max_range)
+    return out
+
+
+def endpoints3d_dense(origin_xyz: np.ndarray, phi: float, theta: float, psi: float,
+                      dists: np.ndarray, n_circles: int = N_CIRCLES_DENSE) -> np.ndarray:
+    """(n_rays, 3) world-space endpoints for the dense ray set."""
+    rays_per_circle = len(dists) // n_circles
+    body_dirs = body_ray_dirs_dense(n_circles, rays_per_circle)
     R = rotation_matrix(phi, theta, psi)
     world_dirs = body_dirs @ R.T
     return np.asarray(origin_xyz) + world_dirs * dists[:, None]
