@@ -1,0 +1,4 @@
+agent,success,collision,departed,tracking_rmse,ep_to_goal,seeds
+baseline (untrained net),0.00,0.00,1.00,0.226,600,8
+ablation (no shaping),0.00,0.00,1.00,0.268,600,8
+reference (DQN + shaping),0.00,0.12,0.88,0.411,600,8

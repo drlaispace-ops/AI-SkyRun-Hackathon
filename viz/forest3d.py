@@ -55,6 +55,35 @@ def setup_scene(ax, trees: np.ndarray, *, elev: float = 32, azim: float = -128) 
         a.pane.set_alpha(0.02)
 
 
+def draw_attitude_gizmo(ax, xyz: np.ndarray, phi: float, theta: float, psi: float,
+                        length: float = 0.5) -> list:
+    """Draw a roll/pitch/yaw body-frame gizmo (3 orthogonal axes) at ``xyz``.
+
+    Tier-A only: the base 2D kit has no orientation. Body -> world rotation
+    matches ``env_attitude.dynamics.rotation_matrix`` (ZYX Euler) so the gizmo
+    reflects the same attitude the physics actually integrated. Returns the
+    list of plotted Line3D artists (useful for ``FuncAnimation`` to remove
+    and redraw each frame).
+    """
+    cphi, sphi = np.cos(phi), np.sin(phi)
+    cth, sth = np.cos(theta), np.sin(theta)
+    cpsi, spsi = np.cos(psi), np.sin(psi)
+    rx = np.array([[1, 0, 0], [0, cphi, -sphi], [0, sphi, cphi]])
+    ry = np.array([[cth, 0, sth], [0, 1, 0], [-sth, 0, cth]])
+    rz = np.array([[cpsi, -spsi, 0], [spsi, cpsi, 0], [0, 0, 1]])
+    R = rz @ ry @ rx
+
+    axes = np.eye(3) * length
+    colors = ("#cf222e", "#1a7f37", "#0969da")  # body x (nose), y (right), z (up)
+    artists = []
+    for i in range(3):
+        tip = xyz + R @ axes[i]
+        (line,) = ax.plot([xyz[0], tip[0]], [xyz[1], tip[1]], [xyz[2], tip[2]],
+                          color=colors[i], lw=2.2, zorder=10)
+        artists.append(line)
+    return artists
+
+
 def plot_flight_3d(ax, trees: np.ndarray, path: np.ndarray, title: str = "") -> None:
     setup_scene(ax, trees)
     z = np.full(len(path), FLY_Z)
@@ -63,6 +92,66 @@ def plot_flight_3d(ax, trees: np.ndarray, path: np.ndarray, title: str = "") -> 
     ax.scatter(path[-1, 0], path[-1, 1], FLY_Z, s=40, c=RL, edgecolors="white", zorder=7)
     if title:
         ax.set_title(title, pad=2)
+
+
+def _setup_attitude_scene(ax, trees: np.ndarray, ref_xy: np.ndarray, *,
+                          elev: float = 26, azim: float = -100) -> None:
+    """Tier-A analog of ``setup_scene``: bounds come from the local reference
+    trajectory, not the global 10x10 ``DOMAIN`` -- gauntlet scenarios live in
+    their own small patch of the forest."""
+    for t in trees:
+        _cylinder(ax, t[0], t[1], alpha=0.45)
+    xs, ys = ref_xy[:, 0], ref_xy[:, 1]
+    pad = 0.4
+    lo = min(xs.min(), ys.min()) - pad
+    hi = max(xs.max(), ys.max()) + pad
+    ax.set_xlim(lo, hi); ax.set_ylim(lo, hi); ax.set_zlim(0, TREE_H * 0.55)
+    ax.set_box_aspect((1, 1, 0.35))
+    ax.view_init(elev=elev, azim=azim)
+    ax.set_xlabel("x"); ax.set_ylabel("y"); ax.set_zlabel("z")
+    ax.grid(False)
+    for a in (ax.xaxis, ax.yaxis, ax.zaxis):
+        a.pane.set_alpha(0.02)
+
+
+def animate_attitude_flight(trees: np.ndarray, ref_xy: np.ndarray, xyz: np.ndarray,
+                            attitudes, out_path, fps: int = 15,
+                            show_lidar: bool = True, title: str = "") -> None:
+    """GIF: a recorded Tier-A rollout (``xyz``/``attitudes`` from
+    ``greedy_rollout_*(..., record=True)``) flown through its gauntlet, with
+    the body-frame gizmo and rotating 3D LIDAR fan redrawn every frame."""
+    from matplotlib.animation import FuncAnimation, PillowWriter
+
+    from env_attitude.lidar3d import endpoints3d, scan3d
+
+    fig = plt.figure(figsize=(6.6, 5.2))
+    ax = fig.add_subplot(111, projection="3d")
+    n = len(xyz)
+
+    def frame(i):
+        ax.clear()
+        _setup_attitude_scene(ax, trees, ref_xy, azim=-100 + 0.3 * i)
+        ax.plot(ref_xy[:, 0], ref_xy[:, 1], np.full(len(ref_xy), FLY_Z),
+                color=GOAL, lw=1.0, ls="--", alpha=0.5, zorder=4)
+        p = xyz[i]
+        phi, theta, psi = attitudes[i]
+        ax.plot(xyz[: i + 1, 0], xyz[: i + 1, 1], xyz[: i + 1, 2],
+                color=RL, lw=2.2, zorder=6)
+        if show_lidar:
+            d = scan3d(p, phi, theta, psi, trees)
+            e = endpoints3d(p, phi, theta, psi, d)
+            for ex, ey, ez in e:
+                ax.plot([p[0], ex], [p[1], ey], [p[2], ez], color=LIDARC,
+                        lw=0.5, alpha=0.55)
+        draw_attitude_gizmo(ax, p, phi, theta, psi, length=0.4)
+        ax.scatter(p[0], p[1], p[2], s=55, c=TRAP, edgecolors="white",
+                   linewidths=1.0, depthshade=False, zorder=9)
+        ax.set_title(f"{title} step {i}/{n - 1}", pad=2)
+
+    anim = FuncAnimation(fig, frame, frames=n, interval=1000 // fps)
+    anim.save(out_path, writer=PillowWriter(fps=fps))
+    plt.close(fig)
+    print(f"  wrote {out_path}")
 
 
 def animate_flight(trees: np.ndarray, path: np.ndarray, out_path, fps: int = 10,

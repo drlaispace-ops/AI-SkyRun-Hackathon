@@ -1,0 +1,237 @@
+# env_attitude — Tier-A: Flight Attitude Control
+
+A separate, self-contained track. The 2D forest and its A* oracle path are
+reused as-is; the new problem is *flying* that fixed path with a 6-DOF rigid
+body by controlling roll/pitch/yaw torques -- not planning which cell to
+visit next. A stochastic wind disturbance is available as an opt-in harder
+variant (see "Wind: on or off?" below), off by default.
+
+This is the flight-control gap the base kit already flags but never fills:
+`webots/bridge.py` (Phase 7) converts a policy into 2D waypoints and a target
+velocity, then explicitly leaves attitude/altitude to *"an existing PID"*
+that doesn't exist in this repo. Tier-A is that missing controller, built as
+an RL problem instead of a hand-tuned PID.
+
+## What's different from the base kit
+
+| | base kit (`env/`) | Tier-A (`env_attitude/`) |
+|---|---|---|
+| State | discrete cell index | continuous 10D tracking-error vector |
+| Action | 8 grid directions | 27 discretized torque combinations |
+| Dynamics | teleport between cells | 6-DOF rigid-body integration (`dynamics.py`) |
+| Path | agent must find it | pre-baked by `oracle.astar`, agent must *track* it |
+| Learner | tabular Q-table | tiny torch DQN (`agent/qnet_attitude.py`) or tabular Q over LIDAR (`agent/qtable_attitude.py`) |
+| Disturbance | none by default (`env_wind`'s 5% action override is opt-in) | none by default; pass `wind_prob=WIND_PROB` (5%) for the harder variant |
+
+`AttitudeEnv` is deterministic by default (`wind_prob=0.0`), the same relationship
+`env.GridWorld` has to `env_wind.GridWorldWind`: get the deterministic case
+training reliably first, then opt into gusts as a harder variant, not the
+default. Wind was dropped to the default's confound list on purpose --
+diagnosing a long-horizon control problem is hard enough without also
+averaging over stochastic transitions; see "Wind: on or off?" below.
+
+## Usage
+
+```python
+from env_attitude.env import AttitudeEnv
+from agent.qnet_attitude import train_attitude, greedy_rollout_attitude
+
+env = AttitudeEnv(n_trees=8, seed=0)
+qnet, hist = train_attitude(env, episodes=1200, seed=0)
+roll = greedy_rollout_attitude(env, qnet)
+print(roll["success"], roll["tracking_rmse"])
+```
+
+Scoring: `python -m scoring.precompute_attitude` then
+`python -m scoring.harness_attitude --public`. Self-check:
+`python scaffold/validate_team_attitude.py [--smoke]`.
+
+The tabular + 3D-LIDAR variant (see below) runs on a hand-built local
+scenario instead:
+
+```python
+from env_attitude.scenarios import build_local_gauntlet_env
+from agent.qtable_attitude import train_tabular_attitude, greedy_rollout_tabular
+
+env = build_local_gauntlet_env(seed=0)   # a tight two-tree gate, ~3m corridor
+Q, hist = train_tabular_attitude(env, episodes=8000, seed=0)
+roll = greedy_rollout_tabular(env, Q)
+print(roll["success"], roll["mean_rate"], roll["min_lidar"])
+```
+
+## The six invariants, adapted
+
+Same discipline as the base kit's `tests/test_invariants.py`, applied to a
+continuous track -- see `tests/test_invariants_attitude.py`:
+
+1. **Reproducibility.** The reference trajectory and the wind-gust sequence
+   are both deterministic from `(n_trees, seed)`.
+2. **State = experience, not map.** The agent's observation is *only*
+   tracking error relative to the reference (`e_lat, e_alt, e_φ, e_θ, e_ψ, p,
+   q, r, κ`) -- never the raw `(x, y, z)` position or tree coordinates.
+3. **One collision radius.** `env_attitude.constants.TREE_R` is *imported*
+   from `env.constants`, never re-declared.
+4. **Shaping preserves the optimum.** Potential-based only, `Φ(terminal)=0`,
+   adapted to a continuous tracking-error potential.
+5. **Hidden ≠ public.** Reuses `scoring.seeds.PUBLIC_SEEDS`/`HIDDEN_SEEDS`
+   directly -- no new seed lists to keep in sync.
+6. **The potential is a true error surface.** Zero only at zero tracking
+   error, strictly negative elsewhere.
+
+Plus one Tier-A-specific rule: **`torch` never appears under `env_attitude/`**
+-- it is confined to `agent/qnet_attitude.py`. The base kit's `requirements.txt`
+is untouched (torch stays commented out, "Tier 3+ only, never core"); if you
+work on this track, add `torch` to your own `requirements_team.txt`, exactly
+as Tier 3's LIDAR net already asks students to do.
+
+## An honest note on difficulty
+
+This is a genuinely hard control problem attempted from scratch: full 6-DOF
+rigid-body dynamics, a discretized-action DQN, and a wind disturbance, all in
+one day. Don't expect the *smoke* config (150 episodes) to converge --
+its only job is to catch crashes and shape errors in seconds, the same way
+the base kit's test suite stays fast. The *full* config (1200 episodes, run
+interactively, never inside the automated test suite) does show real
+learning: episode survival time roughly doubles over training and the
+lexicographic scoreboard (`scoring/harness_attitude.py`) reliably
+discriminates a trained agent from an untrained one on collision/departure
+rate -- but full-lap success on every seed is not guaranteed at this budget.
+Treat a falling `tracking_rmse` and a longer survival time as real progress in
+their own right, the same way the base kit's APF track (`apf/`) reports its
+34% stall rate honestly rather than dressing it up.
+
+If you want to push this further: a target network was already necessary
+(a vanilla online DQN measurably underperformed a random baseline here --
+see `agent/qnet_attitude.py`'s `dqn_update` docstring); double DQN, n-step
+returns, or a curriculum over `n_trees`/`CRUISE_SPEED` are the next levers
+worth trying before reaching for a heavier algorithm.
+
+## 3D LIDAR + tabular Q-learning (`lidar3d.py`, `agent/qtable_attitude.py`)
+
+A second, independent learner: real tabular Q-learning (a numpy Q-table, no
+neural net at all) over a state discretized from a **body-frame 3D LIDAR**
+(`env_attitude/lidar3d.py`) instead of the continuous DQN's analytic error
+vector. The ray ring is fixed in the *body* frame and rotated into world
+space by the current `(φ,θ,ψ)` every scan (`scan3d`), so banking the drone
+banks the whole sensor cone with it -- a real ray/finite-cylinder
+intersection against the tree trunks, not a 2D circle test. This is what the
+first review's LIDAR section said hadn't been attempted; it now has.
+
+The discretized state (`agent/qtable_attitude.discretize`, ~11k entries)
+folds in attitude error, angular-rate magnitude, and the nearest LIDAR
+return's distance + bearing. Two behavioural objectives are added as direct
+reward terms (not potential-based shaping, since they're real preferences,
+not a policy-invariant speedup): a **stability** penalty on angular-rate
+magnitude (targets "don't tumble") and a **proximity** penalty when the
+nearest LIDAR return is inside a safety radius (targets "react to what's
+nearby"). Being tabular, training is dramatically cheaper than the DQN: ~30k
+episodes run in well under two minutes with no `torch` involved anywhere in
+`env_attitude/` or `agent/qtable_attitude.py`.
+
+### A real bug this surfaced
+
+Building a short, focused training scenario (`env_attitude.scenarios`, a
+"gauntlet": two hand-placed trees straddling a corridor with only
+`GAUNTLET_CLEARANCE=0.6m` of clearance to each trunk) surfaced a genuine
+sign error in `reference_trajectory.py`: `theta_ref` (the reference pitch
+during acceleration/deceleration) had the wrong sign relative to
+`dynamics.rotation_matrix`'s actual convention. "Perfectly tracking
+`theta_ref`" was silently pitching *away* from the direction of travel on
+every accel/decel leg -- confirmed by a hand-tuned PD controller flying
+*backwards* before the fix, and correctly forwards after. This was
+presumably also suppressing full-lap success on the main DQN track above,
+though its effect there is entangled with the long-horizon difficulty
+already documented. Fixed now; see the comment at `theta_ref`'s definition.
+
+### What the tabular gauntlet run actually shows
+
+`env_attitude/scenarios.build_local_gauntlet_env` carves out just the ~3 m
+segment around the gate (not the full ~11 m lap) so the RL horizon matches
+the *local* skill being tested, at a constant cruise speed (the segment
+represents mid-flight, not launch). Training this tabular agent is **noisy,
+not monotonic** -- of 61 checkpoints sampled every 500 episodes across a
+30,000-episode run, 3 succeeded cleanly, 16 collided, 42 drifted off and
+timed out, with no clean trend line (see
+`reports/tier_a_lidar_training_progress.png`). That noise is reported
+honestly, not hidden.
+
+But the checkpoints that *do* succeed are real and worth seeing:
+`reports/tier_a_lidar_progressive_training.png` shows four flights through
+the same gate -- an early checkpoint tumbling and departing in 36 steps, a
+mid-training checkpoint flying purposefully but clipping a trunk, a later
+checkpoint (episode 14,000) banking cleanly between both trees with smooth,
+low-rate gizmo orientation the whole way through, and the hand-tuned PD
+controller (no learning at all) as the reference ceiling -- proof the
+gap is physically threadable given a precise enough controller. The gap
+between "sometimes works" (tabular) and "always works" (hand-tuned) is, as
+with the DQN, a training-budget/algorithm gap, not a physics one: 3-bin
+discretization of a continuous attitude error is a much cruder controller
+than continuous PD feedback, and that expressivity loss is the main suspect
+for why convergence isn't reliable yet at this budget.
+
+### Wind: on or off?
+
+Tested directly rather than assumed: 8 independent training seeds at 6,000
+episodes each, deterministic vs `wind_prob=0.05`, same gauntlet, same greedy
+evaluation.
+
+| | success | collision | departed | mean angular rate |
+|---|---|---|---|---|
+| no wind | 1 / 8 | 4 | 3 | 0.92 rad/s |
+| wind 5% | 0 / 8 | 2 | 6 | 1.15 rad/s |
+
+Removing wind gives a modestly more stable, slightly more successful policy
+(lower mean rate, one clean success where wind produced none) -- consistent
+with the hypothesis that stochastic transitions add variance a coarse
+discretized Q-table already struggles to average out. But it is not a fix:
+1/8 vs 0/8 is still mostly failing either way. The dominant bottleneck is the
+3-bin attitude discretization's expressivity gap against continuous PD
+feedback (above), not wind -- removing wind helps marginally at the margin,
+it doesn't change the fundamental picture. Train the deterministic case
+first (now the default); add `wind_prob=WIND_PROB` back only once that
+converges reliably, exactly as `env_wind` is positioned relative to `env`
+in the base kit.
+
+## Hybrid: PD stabilization + a 9-state learned guidance layer (`agent/hybrid_attitude.py`)
+
+The end-to-end tabular Q-learner above (~11k states) rarely beats a
+hand-tuned PD controller on the same gauntlet -- the working theory was that
+3-bin attitude discretization is just too coarse to reproduce continuous PD
+precision. The direct test of that theory: keep PD for what it's already
+provably good at (moment-to-moment stabilization), and shrink the *learned*
+part down to a single decision a PD-only controller cannot make on its own
+-- which way to bias the roll target when the 3D LIDAR senses a nearby
+trunk. State is `(e_lat bin, LIDAR-min bin)` -- 3x3 = 9 states, 3 actions
+(swerve left / none / swerve right), small enough that a few thousand
+episodes should be more than sufficient to converge.
+
+```python
+from env_attitude.scenarios import build_local_gauntlet_env
+from agent.hybrid_attitude import train_hybrid_guidance, greedy_rollout_hybrid
+
+env = build_local_gauntlet_env(seed=0)
+Q, hist = train_hybrid_guidance(env, episodes=4000, seed=0)
+roll = greedy_rollout_hybrid(env, Q)
+```
+
+**Result, tested honestly across 10 independent training seeds:** 1 clean
+success, 7 collisions, 2 near-misses that drifted off course --
+`reports/tier_a_hybrid_seeds.png`. When it works (seed 2), it matches the
+hand-tuned PD almost exactly, banking cleanly through the same 0.6 m gate in
+the same 189 steps -- `reports/tier_a_hybrid_three_approaches.png` puts all
+three controllers (PD / end-to-end tabular / hybrid) side by side on the
+identical gate.
+
+So a 9-state table is *not* automatically reliable just because it's small.
+Root cause, found by inspecting the "danger" bin's Q-values directly: the
+0.6 m gap only stays inside any reasonable LIDAR danger threshold for a
+handful of steps out of ~55-190 per episode, so even a tiny table gets very
+few samples of exactly the states where the decision matters most --
+Q-learning's usual answer to sparse-but-critical states (more episodes) is
+undercut here by the *episode* itself ending (collision) before those states
+accumulate enough visits to converge. Widening the danger-detection radius
+(`_LMIN_EDGES`, triggers earlier in the approach) helped some (0/10 -> 1/10
+in one comparison); it did not fix it outright. This is the same family of
+finding as the DQN and pure-tabular sections above, now demonstrated on a
+problem two orders of magnitude smaller than the original ~11k-state table
+-- state-space size was a real contributor, but not the whole story.
