@@ -18,10 +18,12 @@ from env_attitude import dynamics
 from env_attitude.constants import (
     ACTIONS_ATTITUDE,
     ARRIVE_TOL,
+    CRUISE_SPEED,
     DT,
     MAX_DEVIATION,
     N_ACTIONS_ATTITUDE,
     N_TREES_ATTITUDE,
+    ONLINE_TIME_MARGIN,
     PHI_MAX,
     R_COLLISION,
     R_DEPARTED,
@@ -30,9 +32,12 @@ from env_attitude.constants import (
     TAU_WIND_MAX,
     TIME_MARGIN,
 )
+from env_attitude.lidar2d import scan2d
 from env_attitude.lidar3d import LIDAR_RANGE_3D, N_RAYS_3D, scan3d
+from env_attitude.mapping import BeliefMap
 from env_attitude.occupancy import collides
-from env_attitude.reference_trajectory import build_reference
+from env_attitude.online_planner import OnlinePlanner, PlannerConfig
+from env_attitude.reference_trajectory import DS, V_MIN_FRAC, _trajectory_from_waypoints, build_reference
 
 OBS_DIM = 10
 
@@ -58,29 +63,57 @@ class AttitudeEnv:
                  dt: float = DT, wind_prob: float = 0.0,
                  max_time: float | None = None,
                  custom_trees: np.ndarray | None = None,
-                 custom_reference=None, v0: float = 0.0) -> None:
+                 custom_reference=None, v0: float = 0.0,
+                 online_lidar_planning: bool = False,
+                 planner_config: PlannerConfig | None = None) -> None:
         self.seed = seed
         self.n_trees = n_trees
         self.dt = dt
         self.wind_prob = wind_prob
         self.v0 = v0
+        self.online_lidar_planning = online_lidar_planning
+        self._planner_config = planner_config
 
         if custom_reference is not None:
-            ref = custom_reference
+            base_ref = custom_reference
         else:
-            ref = build_reference(n_trees, seed, trees=custom_trees)
-        if ref is None:
+            base_ref = build_reference(n_trees, seed, trees=custom_trees)
+        if base_ref is None:
             raise ValueError(
                 f"seed {seed} with {n_trees} trees is infeasible -- filter with "
                 "oracle.astar.is_feasible before constructing AttitudeEnv"
             )
+        self._trees = base_ref.trees
+        self._start_xy = tuple(base_ref.xy[0])
+        self._start_psi0 = float(base_ref.psi_ref[0])
+        self._goal_xy = tuple(base_ref.waypoints_xy[-1])
+
+        if online_lidar_planning:
+            ref = self._plan_initial_ref()
+            self.max_time = max_time if max_time is not None else ONLINE_TIME_MARGIN * ref.T_total
+        else:
+            ref = base_ref
+            self.max_time = max_time if max_time is not None else TIME_MARGIN * ref.T_total
         self._ref = ref
-        self.max_time = max_time if max_time is not None else TIME_MARGIN * ref.T_total
 
         self._rng = np.random.default_rng(seed)
         self._state = dynamics.make_initial_state(tuple(ref.xy[0]), ref.z_ref,
                                                     psi0=float(ref.psi_ref[0]), v0=v0)
         self._t = 0.0
+        self._t_wall = 0.0
+
+    def _plan_initial_ref(self):
+        """Build the very first reference from a fully-UNKNOWN belief -- since
+        ``BeliefMap.planning_grid()`` treats unknown cells as passable, this
+        trivially yields the straight line from the start to the goal cell,
+        giving "fly straight until LIDAR proves otherwise" for free."""
+        self._belief = BeliefMap()
+        self._planner = OnlinePlanner(goal_xy=self._goal_xy, config=self._planner_config)
+        waypoints = self._planner.maybe_replan(self._belief, self._start_xy, self._start_psi0)
+        if waypoints is None:
+            waypoints = np.array([self._start_xy, self._goal_xy])
+        return _trajectory_from_waypoints(waypoints, self._trees, self.seed, self.n_trees,
+                                          CRUISE_SPEED, DS, v_min_frac=V_MIN_FRAC)
 
     # -- read-only physical accessors: viz/tests only, never the agent's obs --
     @property
@@ -131,9 +164,12 @@ class AttitudeEnv:
         ])
 
     def reset(self) -> np.ndarray:
+        if self.online_lidar_planning:
+            self._ref = self._plan_initial_ref()
         self._state = dynamics.make_initial_state(tuple(self._ref.xy[0]), self._ref.z_ref,
                                                     psi0=float(self._ref.psi_ref[0]), v0=self.v0)
         self._t = 0.0
+        self._t_wall = 0.0
         return self._obs()
 
     def step(self, a: int) -> tuple[np.ndarray, float, bool, dict]:
@@ -150,6 +186,22 @@ class AttitudeEnv:
 
         self._state = dynamics.step(self._state, tuple(tau), self.dt)
         self._t += self.dt
+        self._t_wall += self.dt
+
+        replanned = False
+        if self.online_lidar_planning:
+            xy_now = (float(self._state[0]), float(self._state[1]))
+            psi_now = float(self._state[8])
+            d = scan2d(xy_now, psi_now, self._trees)
+            self._belief.update_from_scan(xy_now, d, psi_now)
+            new_waypoints = self._planner.maybe_replan(self._belief, xy_now, psi_now)
+            if new_waypoints is not None:
+                self._ref = _trajectory_from_waypoints(
+                    new_waypoints, self._trees, self.seed, self.n_trees,
+                    CRUISE_SPEED, DS, v_min_frac=1.0,  # already cruising -- no relaunch ramp
+                )
+                self._t = 0.0
+                replanned = True
 
         x, y, z = self._state[0:3]
         phi, theta, _ = self._state[6:9]
@@ -167,6 +219,7 @@ class AttitudeEnv:
         info = {
             "collision": collision, "departed": departed, "loss_of_control": loss_of_control,
             "goal": goal, "truncated": False, "wind": wind, "e_lat": e_lat, "e_alt": e_alt,
+            "replanned": replanned,
         }
 
         if collision:
@@ -176,5 +229,5 @@ class AttitudeEnv:
         if goal:
             return self._obs(), R_GOAL, True, info
 
-        info["truncated"] = self._t >= self.max_time
+        info["truncated"] = self._t_wall >= self.max_time
         return self._obs(), R_STEP, info["truncated"], info

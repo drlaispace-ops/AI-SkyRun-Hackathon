@@ -61,3 +61,11 @@ W_POS: float = 1.0
 W_ATT: float = 0.3
 
 assert 0.0 <= WIND_PROB < 1.0, "WIND_PROB must be in [0, 1)"
+
+# --- online LIDAR-based replanning (env_attitude/online_planner.py) --------
+# A discovered path is longer than the offline-optimal L* by construction, so
+# a fair timeout needs more slack than TIME_MARGIN gives the ground-truth case.
+ONLINE_TIME_MARGIN: float = 2.5
+REPLAN_EVERY_STEPS: int = 25   # ~0.5s at DT=0.02s
+LOOKAHEAD_CELLS: int = 6       # invalidate-and-replan-early window
+LEAD_IN: float = 0.3           # m, heading-matched anchor point ahead of the drone

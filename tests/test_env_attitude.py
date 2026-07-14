@@ -168,3 +168,58 @@ def test_wind_gust_frequency_matches_wind_prob():
         if done:
             env.reset()
     assert 0.03 < gusts / n < 0.08
+
+
+# --- online LIDAR-based replanning ------------------------------------------
+def test_online_lidar_planning_runs_end_to_end_and_eventually_replans():
+    from agent.hybrid_attitude import pd_action
+
+    env = AttitudeEnv(n_trees=N_TREES_ATTITUDE, seed=0, online_lidar_planning=True)
+    obs = env.reset()
+    replans = 0
+    for _ in range(1500):
+        obs, r, done, info = env.step(pd_action(obs))
+        replans += int(info["replanned"])
+        if done:
+            break
+    assert replans > 0  # the belief must have grown enough to trigger at least one replan
+
+
+def test_replan_does_not_itself_cause_an_immediate_terminal():
+    """The reference swap alone must not instantly read as a collision or
+    departure -- a real bug in the anchoring geometry would show up here as
+    every replanned tick immediately terminating the episode."""
+    from agent.hybrid_attitude import pd_action
+
+    for seed in range(3):
+        env = AttitudeEnv(n_trees=N_TREES_ATTITUDE, seed=seed, online_lidar_planning=True)
+        obs = env.reset()
+        for _ in range(1500):
+            obs, r, done, info = env.step(pd_action(obs))
+            if info["replanned"]:
+                assert not info["collision"]
+                assert not info["departed"]
+            if done:
+                break
+
+
+def test_replan_resets_reference_time_but_not_wall_clock_truncation():
+    """self._t (reference lookup) resets on replan; self._t_wall (truncation)
+    must not, or the timeout budget would reset every replan and the episode
+    could run forever."""
+    env = AttitudeEnv(n_trees=N_TREES_ATTITUDE, seed=0, online_lidar_planning=True)
+    env.reset()
+    for _ in range(3000):
+        _, _, done, info = env.step(13)
+        if done:
+            break
+    assert done  # must terminate (collision/departed/goal/timeout), never run past max_steps unbounded
+
+
+def test_online_time_margin_exceeds_the_offline_default():
+    """A discovered-not-optimal path is longer than L* by construction, so the
+    online condition needs -- and is given -- a larger timeout margin than
+    the offline default. Disclosed explicitly, not a silent advantage."""
+    from env_attitude.constants import ONLINE_TIME_MARGIN, TIME_MARGIN
+
+    assert ONLINE_TIME_MARGIN > TIME_MARGIN

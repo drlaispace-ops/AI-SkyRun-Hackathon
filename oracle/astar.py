@@ -34,9 +34,17 @@ def _octile(a: tuple[int, int], b: tuple[int, int]) -> float:
     return (dr + dc) + (math.sqrt(2) - 2.0) * min(dr, dc)
 
 
-def astar(blocked: np.ndarray) -> tuple[float, np.ndarray] | None:
-    """Shortest 8-connected path A->B. Returns (length_world, path_cells) or None."""
-    start, goal = START_CELL, GOAL_CELL
+def astar(
+    blocked: np.ndarray,
+    start: tuple[int, int] = START_CELL,
+    goal: tuple[int, int] = GOAL_CELL,
+) -> tuple[float, np.ndarray] | None:
+    """Shortest 8-connected path start->goal. Returns (length_world, path_cells) or None.
+
+    ``start``/``goal`` default to the base kit's fixed A/B cells; Tier-A's
+    online planner (``env_attitude/online_planner.py``) is the one caller
+    that overrides them, to replan from the drone's current cell rather than
+    always from A."""
     if blocked[start] or blocked[goal]:
         return None
 

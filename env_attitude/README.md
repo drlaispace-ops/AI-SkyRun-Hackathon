@@ -235,3 +235,96 @@ in one comparison); it did not fix it outright. This is the same family of
 finding as the DQN and pure-tabular sections above, now demonstrated on a
 problem two orders of magnitude smaller than the original ~11k-state table
 -- state-space size was a real contributor, but not the whole story.
+
+## Online LIDAR-based replanning (`env_attitude/online_planner.py`)
+
+Everything above still flies a trajectory planned once, offline, from full
+ground-truth tree coordinates (`oracle.astar` over the seeded forest) before
+the flight ever starts -- the 3D LIDAR only ever nudges *how carefully* the
+drone tracks a path it already knows. This section closes that gap: the
+drone no longer knows the forest in advance. It discovers it incrementally
+via a new 2D, yaw-rotating LIDAR (`env_attitude/lidar2d.py`, reusing
+`env/lidar.py`'s ray-vs-circle math -- flying at fixed `FLY_Z`, height
+doesn't matter for horizontal ranging), builds an occupancy belief
+(`env_attitude/mapping.py`'s tri-state `BeliefMap`: unknown cells count as
+optimistically passable, so the drone can start moving before it has scanned
+everything), and periodically replans its route with the *same*
+`oracle.astar.astar()` used everywhere else in this kit -- now given two
+additive, defaulted `start`/`goal` parameters so it can plan from the
+drone's current cell, not just from A.
+
+```python
+from env_attitude.env import AttitudeEnv
+from agent.hybrid_attitude import pd_action
+
+env = AttitudeEnv(online_lidar_planning=True, seed=0)
+obs = env.reset()
+for _ in range(1500):
+    obs, r, done, info = env.step(pd_action(obs))
+    if info["replanned"]:
+        print("replanned at step", info)
+    if done:
+        break
+```
+
+This is a periodic **full** A* replan (every ~0.5s, or immediately if a
+newly-discovered obstacle falls on the next few cells of the current path),
+not a hand-rolled D*-Lite -- re-running A* over this kit's ~625-cell grid is
+trivially cheap, so there is no performance case for incremental repair, and
+the budget was better spent on the mapping/anchoring/tests below. This
+mirrors this repo's own precedent for simplest-mechanism-that's-correct over
+maximally sophisticated (the DQN target network, potential-based shaping):
+see the module docstring in `online_planner.py` for the fuller argument.
+
+**The discontinuity problem, and how far the fix actually goes.** Swapping
+the reference mid-flight can jump `e_lat`/`e_psi` sharply, since the
+tracking-error controllers only see the instantaneous error, not its
+history. The mitigation is purely geometric (no dual-reference cross-fade --
+that would be overengineering here): each new plan is anchored to the
+drone's *exact* continuous position, then a short lead-in point 0.3 m ahead
+along its *current heading*, then the A* path -- skipping the path's own
+first cell (the drone's current cell), which sat behind the lead-in point
+almost as often as ahead of it and was carving a spurious backward notch
+into the very first version of this anchoring. That fix (see
+`OnlinePlanner._anchor_waypoints`) brought the worst-case heading jump down
+from ~180 deg to roughly 40-130 deg across test seeds -- better, but **not**
+the tight <15 deg originally hoped for. `tests/test_env_attitude.py::test_replan_does_not_itself_cause_an_immediate_terminal`
+confirms the swap itself never *immediately* reads as a collision or
+departure, across several seeds -- but the tracking-error cost below shows
+the mitigation is partial, not complete.
+
+**Honest comparison, `experiments/compare_online_planning.py`, 6 seeds, plain
+PD (no guidance bias) on the full 8-tree lap:**
+
+| | offline (ground truth) | online (LIDAR-discovered) |
+|---|---|---|
+| success | 0 / 6 | 0 / 6 |
+| mean tracking RMSE (e_lat, m) | 0.081 | 0.250 |
+| mean steps survived | 722 | 1300 |
+
+Two honest caveats, not buried: first, **plain PD alone does not reliably
+complete the full multi-turn lap even in the offline, ground-truth
+condition** -- every earlier PD success in this README was on
+`build_local_gauntlet_env`'s short, near-straight two-tree segment, never
+the full lap, and this is the first time plain PD (no LIDAR bias, no
+guidance table) was actually run against it end to end. Success rate is
+therefore a floor-effect metric here and can't discriminate the two
+conditions -- it would take the hybrid guidance layer (or a stronger
+controller generally) to get either condition off the floor, which is a
+separate question from what this experiment isolates. Tracking RMSE is more
+informative: **online tracking error is about 3x higher**, which is exactly
+the discontinuity cost predicted above. Second, "mean steps survived" is
+*not* evidence the online condition does better -- `ONLINE_TIME_MARGIN=2.5`
+is deliberately larger than the offline `TIME_MARGIN=1.5` (a discovered path
+is longer than `L*` by construction, so a fair timeout needs more slack),
+so the online runs simply get more ticks before timing out; several online
+rollouts (seeds 2, 3, 5) spend most of that extra time hovering near the
+start rather than making progress. Replan counts (15-53 over a rollout)
+confirm the mechanism fires throughout flight, not just once.
+
+The honest takeaway: the online-planning *mechanism* -- sense, build belief,
+replan, re-anchor -- works and is invariant-2-compliant end to end (see
+`tests/test_invariants_online_planner.py`), but it is strictly harder than
+the offline case, exactly as it should be: not knowing the map costs
+something real, measured here in tracking error, and this repo would rather
+report that plainly than dress up a partial mitigation as a solved problem.
