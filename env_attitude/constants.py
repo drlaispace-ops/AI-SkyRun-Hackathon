@@ -69,3 +69,20 @@ ONLINE_TIME_MARGIN: float = 2.5
 REPLAN_EVERY_STEPS: int = 25   # ~0.5s at DT=0.02s
 LOOKAHEAD_CELLS: int = 6       # invalidate-and-replan-early window
 LEAD_IN: float = 0.3           # m, heading-matched anchor point ahead of the drone
+
+# --- physical body envelope, for orientation-aware collision (the "pirouette") --
+# A quadcopter is a flat disc, not a point: wide across the rotor span, thin
+# top-to-bottom. Rolling it swings the thin edge into the direction of travel,
+# shrinking the width it presents to a gap -- the actual physical mechanism a
+# knife-edge/pirouette manoeuvre exploits, not just a coordinated-turn nicety.
+# "Bigger, more stable" airframe dimensions, chosen deliberately over a small
+# racing-quad footprint: R_BODY < TREE_R keeps the effect meaningful without
+# implying the drone could physically stack up against a trunk.
+R_BODY: float = 0.25  # m, half the rotor-to-rotor span (level-flight presented half-width)
+H_BODY: float = 0.08  # m, half the body thickness (knife-edge presented half-width)
+
+# PHI_MAX (above) is the *cruise* loss-of-control limit and stays untouched --
+# a bank steep enough for the full knife-edge benefit (approaching 90 deg)
+# would itself trip it. The pirouette manoeuvre is a deliberately different,
+# opt-in operating envelope, not a relaxation of the default one.
+PHI_MAX_PIROUETTE: float = math.radians(85.0)

@@ -25,6 +25,7 @@ from env_attitude.constants import (
     N_TREES_ATTITUDE,
     ONLINE_TIME_MARGIN,
     PHI_MAX,
+    PHI_MAX_PIROUETTE,
     R_COLLISION,
     R_DEPARTED,
     R_GOAL,
@@ -35,7 +36,7 @@ from env_attitude.constants import (
 from env_attitude.lidar2d import scan2d
 from env_attitude.lidar3d import LIDAR_RANGE_3D, N_RAYS_3D, scan3d
 from env_attitude.mapping import BeliefMap
-from env_attitude.occupancy import collides
+from env_attitude.occupancy import collides, collides_oriented
 from env_attitude.online_planner import OnlinePlanner, PlannerConfig
 from env_attitude.reference_trajectory import DS, V_MIN_FRAC, _trajectory_from_waypoints, build_reference
 
@@ -54,6 +55,15 @@ class AttitudeEnv:
     opt-in harder variant. Pass ``wind_prob=env_attitude.constants.WIND_PROB``
     (or any nonzero value) to add stochastic gust torques back in once the
     deterministic case trains reliably.
+
+    ``body_aware_collision=False`` by default, matching the same pattern:
+    every existing Tier-A result was measured against the original point-mass
+    collision test (``env_attitude.occupancy.collides``). Passing ``True``
+    switches to ``collides_oriented`` -- the drone becomes a rollable
+    ellipsoid whose presented width shrinks as it banks toward
+    ``PHI_MAX_PIROUETTE`` (85 deg) instead of the cruise ``PHI_MAX`` (60 deg)
+    limit, a deliberately different and riskier operating envelope for
+    threading a gap narrower than the level-flight footprint.
     """
 
     n_actions = N_ACTIONS_ATTITUDE
@@ -65,7 +75,8 @@ class AttitudeEnv:
                  custom_trees: np.ndarray | None = None,
                  custom_reference=None, v0: float = 0.0,
                  online_lidar_planning: bool = False,
-                 planner_config: PlannerConfig | None = None) -> None:
+                 planner_config: PlannerConfig | None = None,
+                 body_aware_collision: bool = False) -> None:
         self.seed = seed
         self.n_trees = n_trees
         self.dt = dt
@@ -73,6 +84,7 @@ class AttitudeEnv:
         self.v0 = v0
         self.online_lidar_planning = online_lidar_planning
         self._planner_config = planner_config
+        self.body_aware_collision = body_aware_collision
 
         if custom_reference is not None:
             base_ref = custom_reference
@@ -208,9 +220,14 @@ class AttitudeEnv:
         _, e_lat, _ = self._ref.nearest((x, y))
         e_alt = float(z - self._ref.z_ref)
 
-        collision = collides((x, y), z, self._ref.trees)
+        if self.body_aware_collision:
+            collision = collides_oriented((x, y), z, phi, self._ref.trees)
+            phi_limit = PHI_MAX_PIROUETTE  # deliberately different envelope -- see class docstring
+        else:
+            collision = collides((x, y), z, self._ref.trees)
+            phi_limit = PHI_MAX
         departed = abs(e_lat) > MAX_DEVIATION or abs(e_alt) > MAX_DEVIATION
-        loss_of_control = abs(phi) > PHI_MAX or abs(theta) > PHI_MAX
+        loss_of_control = abs(phi) > phi_limit or abs(theta) > PHI_MAX
         dist_to_final = float(np.hypot(
             x - self._ref.waypoints_xy[-1, 0], y - self._ref.waypoints_xy[-1, 1]
         ))

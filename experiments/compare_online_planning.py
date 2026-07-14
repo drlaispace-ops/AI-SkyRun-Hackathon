@@ -3,22 +3,27 @@
 Controlled experiment: today's offline, ground-truth-A*-baked reference vs
 the new online, LIDAR-discovered replanning reference (env_attitude/online_planner.py).
 
-Both conditions fly the SAME plain hand-tuned PD controller
-(agent.hybrid_attitude.pd_action, phi_bias=0.0) -- deliberately not the
-hybrid/tabular guidance layers, which study a different, already-answered
-question (local reactive nudging). Using plain PD isolates exactly: how well
-does a fixed-gain tracking controller follow a reference that's fixed in
-advance vs. one that's discovered-and-occasionally-jumps.
+Both conditions fly the SAME cross-track PD controller: the existing
+hand-tuned attitude PD (agent.hybrid_attitude.pd_action) plus a P+D term on
+e_lat/e_lat_dot (obs[0] and its finite-difference rate) fed in as phi_bias --
+NOT the hybrid/tabular guidance layers, which study a different,
+already-answered question (LIDAR-reactive nudging). Using a fixed-gain
+cross-track PD isolates exactly: how well does a controller that actively
+holds the reference line follow one that's fixed in advance vs. one that's
+discovered-and-occasionally-jumps.
 
     python experiments/compare_online_planning.py --seeds 6
 
-Honest finding, established by running this script: plain PD alone (no
-lateral-bias correction) does not reliably complete the FULL 8-tree lap even
-in the OFFLINE, ground-truth condition -- see env_attitude/README.md's
-"Online LIDAR-based replanning" section. Success rate is therefore not the
-most informative metric here; distance covered before failure, tracking
-RMSE, and replan count still show the real, honest cost of not knowing the
-map in advance.
+Earlier revision of this script used PLAIN pd_action (phi_bias=0, attitude
+tracking only, no lateral feedback at all) and found 0/6 success in BOTH
+conditions on the full 8-tree lap -- a floor effect that made success rate
+uninformative. A small offline prototype (see conversation/session notes)
+found this was because plain PD never looks at e_lat, so any perturbation
+away from the reference line is never corrected. Adding the missing P+D term
+here (found and validated on the local two-tree gauntlet: 10/10 success
+recovering from up to a 0.5m lateral perturbation, vs 0/10 for plain PD
+beyond ~0.2m) is expected to raise both conditions off the floor and let
+success rate actually discriminate offline vs. online again.
 """
 
 from __future__ import annotations
@@ -32,10 +37,25 @@ import argparse
 import matplotlib.pyplot as plt
 import numpy as np
 
+import math
+
 from agent.hybrid_attitude import pd_action
-from env_attitude.constants import N_TREES_ATTITUDE
+from env_attitude.constants import DT, N_TREES_ATTITUDE
 from env_attitude.env import AttitudeEnv
 from oracle.astar import optimal_length
+
+K_P_LAT = 0.6
+K_D_LAT = 0.6
+CAP_DEG = 20.0
+
+
+def cross_track_bias(e_lat: float, e_lat_prev: float, dt: float = DT,
+                      k_p: float = K_P_LAT, k_d: float = K_D_LAT, cap_deg: float = CAP_DEG) -> float:
+    """P+D on cross-track error (obs[0]) -- see the module docstring: plain
+    pd_action never looks at e_lat at all, so any lateral perturbation is
+    never corrected. This is the minimal fix, not a new agent module."""
+    e_lat_dot = (e_lat - e_lat_prev) / dt
+    return float(np.clip(k_p * e_lat + k_d * e_lat_dot, -math.radians(cap_deg), math.radians(cap_deg)))
 
 
 def run_rollout(env: AttitudeEnv, max_steps: int = 3000) -> dict:
@@ -44,9 +64,12 @@ def run_rollout(env: AttitudeEnv, max_steps: int = 3000) -> dict:
     replans = 0
     path_len = 0.0
     prev_xy = env.xyz[:2].copy()
+    e_lat_prev = float(obs[0])
     info = {"goal": False, "collision": False, "departed": False, "loss_of_control": False, "truncated": False}
     for i in range(max_steps):
-        a = pd_action(obs)
+        bias = cross_track_bias(float(obs[0]), e_lat_prev)
+        e_lat_prev = float(obs[0])
+        a = pd_action(obs, phi_bias=bias)
         obs, r, done, info = env.step(a)
         if info.get("replanned"):
             replans += 1
@@ -130,7 +153,7 @@ def plot_comparison(results: list[dict], out_path: str = "reports/tier_a_online_
     ax.set_xlabel("seed"); ax.set_ylabel("replans triggered")
     ax.set_title("Online: replan count")
 
-    fig.suptitle("Offline (ground-truth A*) vs Online (LIDAR-discovered) reference -- plain PD, no guidance layer", fontsize=11)
+    fig.suptitle("Offline (ground-truth A*) vs Online (LIDAR-discovered) reference -- PD + cross-track P+D, no guidance layer", fontsize=11)
     fig.tight_layout()
     fig.savefig(out_path, dpi=140, bbox_inches="tight")
     print(f"wrote {out_path}")
