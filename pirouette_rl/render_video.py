@@ -75,14 +75,23 @@ def _save_png(img: np.ndarray, path: pathlib.Path) -> None:
 def frames_to_mp4(frames_dir: pathlib.Path, out: pathlib.Path,
                   label: str | None = None) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
-    vf = "format=yuv420p"
+
+    def _run(vf: str) -> None:
+        subprocess.run([FFMPEG, "-y", "-framerate", "48",
+                        "-i", str(frames_dir / "frame_%05d.png"),
+                        "-vf", vf, "-c:v", "libx264", str(out)],
+                       check=True, capture_output=True)
+
     if label and pathlib.Path(FONT).exists():
-        vf = (f"drawtext=fontfile={FONT}:text='{label}':x=20:y=20:fontsize=36:"
-              f"fontcolor=white:box=1:boxcolor=black@0.4," + vf)
-    subprocess.run([FFMPEG, "-y", "-framerate", "48",
-                    "-i", str(frames_dir / "frame_%05d.png"),
-                    "-vf", vf, "-c:v", "libx264", str(out)],
-                   check=True, capture_output=True)
+        # УВАГА: кома/двокрапка у text ламають парсер фільтрів ffmpeg
+        safe = label.replace(",", "").replace(":", " ")
+        try:
+            _run(f"drawtext=fontfile={FONT}:text='{safe}':x=20:y=20:fontsize=36:"
+                 f"fontcolor=white:box=1:boxcolor=black@0.4,format=yuv420p")
+            return
+        except subprocess.CalledProcessError:
+            pass  # шрифт/фільтр недоступний — падаємо на варіант без підпису
+    _run("format=yuv420p")
 
 
 def main() -> None:
@@ -118,7 +127,7 @@ def main() -> None:
         fdir = work / f"ck_{steps}"
         info = render_rollout(ck, args.level, fdir, args.master_seed)
         clip = fdir.with_suffix(".mp4")
-        frames_to_mp4(fdir, clip, label=f"{int(steps):,} steps  L{args.level}")
+        frames_to_mp4(fdir, clip, label=f"{int(steps)//1000}k steps L{args.level}")
         clips.append(clip)
         print(f"{steps} steps: success={info.get('success')} "
               f"collision={info.get('collision')} gates={info.get('gates_passed')}")
