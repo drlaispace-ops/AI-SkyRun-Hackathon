@@ -62,6 +62,18 @@ def test_reward_defaults(cfg):
     assert r["finish_bonus"] == rewards.FINISH_BONUS
 
 
+def test_curriculum_gaps_match_aviary(cfg):
+    pytest.importorskip("gym_pybullet_drones")
+    from pirouette_rl.callbacks import N_LEVELS
+    from pirouette_rl.envs.pirouette_aviary import GAPS
+
+    assert tuple(cfg["curriculum"]["gaps"]) == GAPS
+    assert len(GAPS) == N_LEVELS
+    # драбина строго спадна, хвіст — knife-edge геометрія Tier-A+
+    assert all(a > b for a, b in zip(GAPS, GAPS[1:]))
+    assert GAPS[-1] == 0.12
+
+
 def test_waypoint_defaults(cfg):
     assert cfg["waypoints"]["pass_radius"] == trajectory.PASS_RADIUS
     assert cfg["jam"]["finish_zone"] == trajectory.FINISH_RADIUS

@@ -29,7 +29,7 @@ from pirouette_rl.envs.lidar import MAX_RANGE, N_RAYS, TREE_GROUP, scan
 from pirouette_rl.envs.trajectory import FINISH_RADIUS, GateTracker, build_waypoints
 
 # дефолти = config.yaml (curriculum / jam / bounds / action.history_len / sim)
-GAPS = (0.40, 0.30, 0.26, 0.20, 0.16, 0.12)
+GAPS = (1.20, 0.80, 0.55, 0.40, 0.30, 0.26, 0.20, 0.16, 0.12)
 JAM_V = 0.05
 JAM_STEPS = 96          # 2 с × 48 Гц
 STALL_EPS = 0.1         # м — мінімальне покращення залишкової довжини маршруту

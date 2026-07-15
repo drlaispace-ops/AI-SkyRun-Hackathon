@@ -9,7 +9,7 @@ import collections
 
 from stable_baselines3.common.callbacks import BaseCallback
 
-N_LEVELS = 6
+N_LEVELS = 9
 
 
 class CurriculumCallback(BaseCallback):
