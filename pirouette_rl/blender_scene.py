@@ -4,7 +4,11 @@ chase-камера. Blender 5.1-safe (перевірені граблі попе
   • file_format без "FFMPEG" — рендеримо PNG-послідовність, mp4 збирає ffmpeg.
 
     /Applications/Blender.app/Contents/MacOS/Blender -b -P pirouette_rl/blender_scene.py -- \
-        pirouette_rl/exports/tier_b_traj.json pirouette_rl/exports/blender_out [--render] [--every 2]
+        pirouette_rl/exports/tier_b_traj.json pirouette_rl/exports/blender_out \
+        [--render] [--every 2] [--no-rays]
+
+--no-rays: без LIDAR-променів — лише дрон + ліс (найчистіша анімація;
+дані променів у JSON лишаються, це суто рендер-рішення).
 
 Кватерніони у JSON — WXYZ (конвертовано з pybullet XYZW в export_blender.py),
 точно формат mathutils.Quaternion.
@@ -21,6 +25,7 @@ TRAJ = pathlib.Path(argv[0]) if argv else pathlib.Path("pirouette_rl/exports/tie
 OUT = pathlib.Path(argv[1]) if len(argv) > 1 else TRAJ.parent / "blender_out"
 RENDER = "--render" in argv
 EVERY = int(argv[argv.index("--every") + 1]) if "--every" in argv else 1
+NO_RAYS = "--no-rays" in argv
 
 
 def clear_scene():
@@ -76,15 +81,16 @@ def main():
     drone.data.materials.append(make_material("drone", (0.85, 0.85, 0.9)))
 
     # LIDAR-промені: 34 тонкі циліндри; колір через Object Info → obj.color
-    ray_mat = make_material("ray", (1, 1, 1), use_object_color=True)
     rays = []
-    for k in range(len(frames[0]["lidar"])):
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.004, depth=1.0, vertices=6)
-        r = bpy.context.object
-        r.name = f"ray_{k:02d}"
-        r.rotation_mode = "QUATERNION"
-        r.data.materials.append(ray_mat)
-        rays.append(r)
+    if not NO_RAYS:
+        ray_mat = make_material("ray", (1, 1, 1), use_object_color=True)
+        for k in range(len(frames[0]["lidar"])):
+            bpy.ops.mesh.primitive_cylinder_add(radius=0.004, depth=1.0, vertices=6)
+            r = bpy.context.object
+            r.name = f"ray_{k:02d}"
+            r.rotation_mode = "QUATERNION"
+            r.data.materials.append(ray_mat)
+            rays.append(r)
 
     # камера + сонце
     bpy.ops.object.camera_add()
