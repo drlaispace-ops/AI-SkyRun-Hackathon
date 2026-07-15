@@ -19,11 +19,18 @@
 from __future__ import annotations
 
 # --- дефолти = config.yaml["reward"] -----------------------------------------
-GAMMA = 0.99
+GAMMA = 0.99          # γ алгоритму (PPO/SAC)
+# виміряна корекція №2 (probe 300k): у формі γΦ′−Φ з γ<1 стояння далеко від
+# цілі «заробляє» −(1−γ)Φ > 0 (+0.58/крок) — агент завис на 532-крокових
+# епізодах із 0 воріт. Телескопічна форма Φ′−Φ дає за стояння рівно 0.
+SHAPING_GAMMA = 1.0
 K_PROG = 5.0
 K_GATE = 2.0
-COLLISION_BASE = -50.0
-COLLISION_DEPTH_SCALE = -50.0
+# виміряна корекція (smoke 50k, див. config.yaml): base мусить перевищувати
+# максимальний cash-out потенціалу (~+70), інакше «розбитись об перше дерево»
+# стає локальним оптимумом і collision-rate РОСТЕ з тренуванням
+COLLISION_BASE = -100.0
+COLLISION_DEPTH_SCALE = -100.0
 COLLISION_DEPTH_REF = 0.04
 Z_MIN = 0.15
 K_ALT = 10.0
@@ -62,7 +69,7 @@ def step_reward(phi_prog_new: float, phi_prog_old: float,
                 z: float, omega, terminal: bool,
                 collided: bool = False, depth: float = 0.0,
                 gate_passed: bool = False, finished: bool = False,
-                gamma: float = GAMMA, k_prog: float = K_PROG,
+                gamma: float = SHAPING_GAMMA, k_prog: float = K_PROG,
                 k_gate: float = K_GATE, step_cost: float = STEP_COST,
                 gate_bonus: float = GATE_BONUS,
                 finish_bonus: float = FINISH_BONUS, **kw) -> float:

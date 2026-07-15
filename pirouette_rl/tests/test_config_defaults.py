@@ -48,6 +48,7 @@ def test_forest_defaults(cfg):
 def test_reward_defaults(cfg):
     r = cfg["reward"]
     assert r["gamma"] == rewards.GAMMA
+    assert r["shaping_gamma"] == rewards.SHAPING_GAMMA
     assert r["k_prog"] == rewards.K_PROG
     assert r["k_gate"] == rewards.K_GATE
     assert r["collision_base"] == rewards.COLLISION_BASE

@@ -25,13 +25,38 @@ def test_shaping_sums_to_zero_around_a_cycle():
 
 
 def test_collision_penalty_graduated():
-    assert collision_penalty(0.0) == pytest.approx(-50.0)
-    assert collision_penalty(0.04) == pytest.approx(-100.0)
-    assert collision_penalty(1.0) == pytest.approx(-100.0)  # насичення
-    assert collision_penalty(0.02) == pytest.approx(-75.0)
+    assert collision_penalty(0.0) == pytest.approx(-100.0)
+    assert collision_penalty(0.04) == pytest.approx(-200.0)
+    assert collision_penalty(1.0) == pytest.approx(-200.0)  # насичення
+    assert collision_penalty(0.02) == pytest.approx(-150.0)
     d = np.linspace(0, 0.05, 20)
     p = [collision_penalty(x) for x in d]
     assert all(b <= a for a, b in zip(p, p[1:]))  # монотонно гіршає
+
+
+def test_standstill_earns_exactly_zero_shaping():
+    """Якір виміряного фарму (probe 300k): за γ<1 у формі shaping стояння
+    далеко від цілі давало +0.58/крок; телескопічна форма (Φ′−Φ) дає рівно 0,
+    і повний крок на місці — лише step_cost."""
+    from pirouette_rl.rewards import SHAPING_GAMMA, STEP_COST
+
+    assert SHAPING_GAMMA == 1.0
+    assert shaping(-12.0, -12.0, gamma=SHAPING_GAMMA, terminal=False) == 0.0
+    r = step_reward(phi_prog_new=-12.0, phi_prog_old=-12.0,
+                    phi_gate_new=-3.0, phi_gate_old=-3.0,
+                    z=1.0, omega=(0, 0, 0), terminal=False)
+    assert r == pytest.approx(STEP_COST)
+
+
+def test_collision_dominates_max_potential_cashout():
+    """Структурний якір виміряного smoke-хака: Φ(terminal)=0 обналічує
+    −Φ(s_крашу) ≤ k_prog·14 + k_gate·4.2 ≈ 78 у будь-якій точці, де взагалі
+    є дерево. |collision_base| мусить бути БІЛЬШИМ, інакше «розбитися об
+    перше дерево» — локальний оптимум (виміряно: collision-rate ріс 9%→22%)."""
+    from pirouette_rl.rewards import COLLISION_BASE, K_GATE, K_PROG
+
+    max_cashout = K_PROG * 14.0 + K_GATE * 4.2
+    assert -COLLISION_BASE > max_cashout
 
 
 def test_omega_burst_costs_less_than_gate_bonus():
@@ -67,8 +92,9 @@ def test_anti_hacking_ordering_crash_lt_hover_lt_pass():
     ep_pass = _leg(-12.0, 0.0, 200, terminal=True, finished=True, gate_passed=True)
     # зависання: потенціал стоїть, 96 кроків, jam = truncation (terminal=False!)
     ep_hover = _leg(-12.0, -12.0, 96)
-    # підліт до воріт і краш на них: прогрес до −9, колізія на повній глибині
-    ep_crash = _leg(-12.0, -9.0, 50, terminal=True, collided=True, depth=0.04)
+    # підліт до воріт і краш на них: прогрес до −9, КОВЗНА колізія (depth=0 —
+    # найвигідніший для хакінгу випадок: максимальний cash-out, мінімальний штраф)
+    ep_crash = _leg(-12.0, -9.0, 50, terminal=True, collided=True, depth=0.0)
 
     r_pass = _episode_return(ep_pass)
     r_hover = _episode_return(ep_hover)
