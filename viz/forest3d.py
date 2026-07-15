@@ -122,7 +122,7 @@ def animate_attitude_flight(trees: np.ndarray, ref_xy: np.ndarray, xyz: np.ndarr
     the body-frame gizmo and rotating 3D LIDAR fan redrawn every frame."""
     from matplotlib.animation import FuncAnimation, PillowWriter
 
-    from env_attitude.lidar3d import endpoints3d, scan3d
+    from tier_a.env_attitude.lidar3d import endpoints3d, scan3d
 
     fig = plt.figure(figsize=(6.6, 5.2))
     ax = fig.add_subplot(111, projection="3d")
