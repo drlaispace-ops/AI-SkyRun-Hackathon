@@ -11,8 +11,8 @@ import math
 import numpy as np
 import pytest
 
-from env.constants import DOMAIN, LIDAR_RANGE, TREE_R
-from env.forest import make_forest
+from tier_d.env.constants import DOMAIN, LIDAR_RANGE, TREE_R
+from tier_d.env.forest import make_forest
 from tier_a.env_attitude.lidar2d import endpoints2d, ray_dirs2d, scan2d
 
 

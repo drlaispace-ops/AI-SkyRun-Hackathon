@@ -77,7 +77,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--ppo", type=str, default="tier_b/runs/ppo/seed0")
     ap.add_argument("--sac", type=str, default="tier_b/runs/sac/seed0")
-    ap.add_argument("--out-dir", type=str, default="reports")
+    ap.add_argument("--out-dir", type=str, default="tier_b/reports")
     args = ap.parse_args()
 
     import matplotlib

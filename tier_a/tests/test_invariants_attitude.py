@@ -14,11 +14,11 @@ import pytest
 
 import tier_a.env_attitude as env_attitude
 from tier_a.agent.qnet_attitude import greedy_rollout_attitude, potential, shaping_F, train_attitude
-from env.constants import TREE_R as BASE_TREE_R
+from tier_d.env.constants import TREE_R as BASE_TREE_R
 from tier_a.env_attitude.constants import N_TREES_ATTITUDE, TREE_R as ATTITUDE_TREE_R
 from tier_a.env_attitude.env import AttitudeEnv
 from tier_a.env_attitude.reference_trajectory import build_reference
-from scoring.seeds import HIDDEN_SEEDS, PUBLIC_SEEDS
+from tier_d.scoring.seeds import HIDDEN_SEEDS, PUBLIC_SEEDS
 
 
 # --- INVARIANT 1: reproducibility -------------------------------------------

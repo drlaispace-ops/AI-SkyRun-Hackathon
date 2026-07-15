@@ -20,7 +20,7 @@ import math
 
 import numpy as np
 
-from env.constants import TREE_R
+from tier_d.env.constants import TREE_R
 from tier_a.env_attitude.constants import TREE_H
 from tier_a.env_attitude.dynamics import rotation_matrix
 

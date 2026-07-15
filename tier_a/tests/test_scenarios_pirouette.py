@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from env.constants import TREE_R
+from tier_d.env.constants import TREE_R
 from tier_a.env_attitude.constants import H_BODY, PHI_MAX_PIROUETTE, R_BODY
 from tier_a.env_attitude.scenarios_pirouette import (
     PIROUETTE_CLEARANCE_STAGES,

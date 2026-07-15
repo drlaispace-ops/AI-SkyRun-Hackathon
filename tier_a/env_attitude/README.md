@@ -7,21 +7,21 @@ visit next. A stochastic wind disturbance is available as an opt-in harder
 variant (see "Wind: on or off?" below), off by default.
 
 This is the flight-control gap the base kit already flags but never fills:
-`webots/bridge.py` (Phase 7) converts a policy into 2D waypoints and a target
+`tier_d/webots/bridge.py` (Phase 7) converts a policy into 2D waypoints and a target
 velocity, then explicitly leaves attitude/altitude to *"an existing PID"*
 that doesn't exist in this repo. Tier-A is that missing controller, built as
 an RL problem instead of a hand-tuned PID.
 
 ## What's different from the base kit
 
-| | base kit (`env/`) | Tier-A (`env_attitude/`) |
+| | base kit (`tier_d/env/`) | Tier-A (`env_attitude/`) |
 |---|---|---|
 | State | discrete cell index | continuous 10D tracking-error vector |
 | Action | 8 grid directions | 27 discretized torque combinations |
 | Dynamics | teleport between cells | 6-DOF rigid-body integration (`dynamics.py`) |
 | Path | agent must find it | pre-baked by `oracle.astar`, agent must *track* it |
 | Learner | tabular Q-table | tiny torch DQN (`agent/qnet_attitude.py`) or tabular Q over LIDAR (`agent/qtable_attitude.py`) |
-| Disturbance | none by default (`env_wind`'s 5% action override is opt-in) | none by default; pass `wind_prob=WIND_PROB` (5%) for the harder variant |
+| Disturbance | none by default (`tier_d/env_wind`'s 5% action override is opt-in) | none by default; pass `wind_prob=WIND_PROB` (5%) for the harder variant |
 
 `AttitudeEnv` is deterministic by default (`wind_prob=0.0`), the same relationship
 `env.GridWorld` has to `env_wind.GridWorldWind`: get the deterministic case
@@ -70,10 +70,10 @@ continuous track -- see `tests/test_invariants_attitude.py`:
    tracking error relative to the reference (`e_lat, e_alt, e_φ, e_θ, e_ψ, p,
    q, r, κ`) -- never the raw `(x, y, z)` position or tree coordinates.
 3. **One collision radius.** `env_attitude.constants.TREE_R` is *imported*
-   from `env.constants`, never re-declared.
+   from `tier_d.env.constants`, never re-declared.
 4. **Shaping preserves the optimum.** Potential-based only, `Φ(terminal)=0`,
    adapted to a continuous tracking-error potential.
-5. **Hidden ≠ public.** Reuses `scoring.seeds.PUBLIC_SEEDS`/`HIDDEN_SEEDS`
+5. **Hidden ≠ public.** Reuses `tier_d.scoring.seeds.PUBLIC_SEEDS`/`HIDDEN_SEEDS`
    directly -- no new seed lists to keep in sync.
 6. **The potential is a true error surface.** Zero only at zero tracking
    error, strictly negative elsewhere.
@@ -97,7 +97,7 @@ lexicographic scoreboard (`tier_a/scoring/harness_attitude.py`) reliably
 discriminates a trained agent from an untrained one on collision/departure
 rate -- but full-lap success on every seed is not guaranteed at this budget.
 Treat a falling `tracking_rmse` and a longer survival time as real progress in
-their own right, the same way the base kit's APF track (`apf/`) reports its
+their own right, the same way the base kit's APF track (`tier_d/apf/`) reports its
 34% stall rate honestly rather than dressing it up.
 
 If you want to push this further: a target network was already necessary
@@ -152,11 +152,11 @@ represents mid-flight, not launch). Training this tabular agent is **noisy,
 not monotonic** -- of 61 checkpoints sampled every 500 episodes across a
 30,000-episode run, 3 succeeded cleanly, 16 collided, 42 drifted off and
 timed out, with no clean trend line (see
-`reports/tier_a_lidar_training_progress.png`). That noise is reported
+`tier_a/reports/tier_a_lidar_training_progress.png`). That noise is reported
 honestly, not hidden.
 
 But the checkpoints that *do* succeed are real and worth seeing:
-`reports/tier_a_lidar_progressive_training.png` shows four flights through
+`tier_a/reports/tier_a_lidar_progressive_training.png` shows four flights through
 the same gate -- an early checkpoint tumbling and departing in 36 steps, a
 mid-training checkpoint flying purposefully but clipping a trunk, a later
 checkpoint (episode 14,000) banking cleanly between both trees with smooth,
@@ -216,9 +216,9 @@ roll = greedy_rollout_hybrid(env, Q)
 
 **Result, tested honestly across 10 independent training seeds:** 1 clean
 success, 7 collisions, 2 near-misses that drifted off course --
-`reports/tier_a_hybrid_seeds.png`. When it works (seed 2), it matches the
+`tier_a/reports/tier_a_hybrid_seeds.png`. When it works (seed 2), it matches the
 hand-tuned PD almost exactly, banking cleanly through the same 0.6 m gate in
-the same 189 steps -- `reports/tier_a_hybrid_three_approaches.png` puts all
+the same 189 steps -- `tier_a/reports/tier_a_hybrid_three_approaches.png` puts all
 three controllers (PD / end-to-end tabular / hybrid) side by side on the
 identical gate.
 
@@ -244,7 +244,7 @@ the flight ever starts -- the 3D LIDAR only ever nudges *how carefully* the
 drone tracks a path it already knows. This section closes that gap: the
 drone no longer knows the forest in advance. It discovers it incrementally
 via a new 2D, yaw-rotating LIDAR (`env_attitude/lidar2d.py`, reusing
-`env/lidar.py`'s ray-vs-circle math -- flying at fixed `FLY_Z`, height
+`tier_d/env/lidar.py`'s ray-vs-circle math -- flying at fixed `FLY_Z`, height
 doesn't matter for horizontal ranging), builds an occupancy belief
 (`env_attitude/mapping.py`'s tri-state `BeliefMap`: unknown cells count as
 optimistically passable, so the drone can start moving before it has scanned

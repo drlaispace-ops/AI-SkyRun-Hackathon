@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 
-from env.constants import TREE_R
+from tier_d.env.constants import TREE_R
 from tier_a.env_attitude.constants import H_BODY, PHI_MAX_PIROUETTE, R_BODY
 from tier_a.env_attitude.env import AttitudeEnv
 from tier_a.env_attitude.occupancy import presented_half_width

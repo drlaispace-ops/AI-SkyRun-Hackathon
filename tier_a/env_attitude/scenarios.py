@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from env.constants import GOAL_XY, START_XY
+from tier_d.env.constants import GOAL_XY, START_XY
 from tier_a.env_attitude.constants import CRUISE_SPEED
 from tier_a.env_attitude.env import AttitudeEnv
 from tier_a.env_attitude.reference_trajectory import build_local_reference

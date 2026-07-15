@@ -52,7 +52,7 @@
 conda run -n drones python -m pytest tier_b/tests        # 67 тестів
 conda run -n drones python tier_b/train_ppo.py           # 2M, ~1 год (M4)
 conda run -n drones python tier_b/train_sac.py           # 2M, кілька годин
-conda run -n drones python tier_b/compare.py             # PPO vs SAC → reports/
+conda run -n drones python tier_b/compare.py             # PPO vs SAC → tier_b/reports/
 conda run -n drones python tier_b/eval.py --model tier_b/runs/sac/seed0/final_model.zip --level 5
 conda run -n drones python tier_b/viz_lidar.py --model ... --level 5   # живий GUI
 ```

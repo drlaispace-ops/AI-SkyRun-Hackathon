@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from env.constants import CELL, GRID_N
-from env.occupancy import xy_to_cell
+from tier_d.env.constants import CELL, GRID_N
+from tier_d.env.occupancy import xy_to_cell
 from tier_a.env_attitude.lidar2d import LIDAR_RANGE_2D, N_RAYS_2D, ray_dirs2d
 
 UNKNOWN, FREE, BLOCKED = 0, 1, 2

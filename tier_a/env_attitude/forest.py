@@ -4,6 +4,6 @@ Tier-A never re-implements ``mulberry32``, it only calls the frozen reference.
 
 from __future__ import annotations
 
-from env.forest import make_forest
+from tier_d.env.forest import make_forest
 
 __all__ = ["make_forest"]

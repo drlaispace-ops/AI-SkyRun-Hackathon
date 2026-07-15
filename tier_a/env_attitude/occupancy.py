@@ -18,7 +18,7 @@ import math
 
 import numpy as np
 
-from env.constants import TREE_R
+from tier_d.env.constants import TREE_R
 from tier_a.env_attitude.constants import H_BODY, R_BODY, TREE_H
 
 __all__ = [

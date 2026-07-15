@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from env.occupancy import xy_to_cell
+from tier_d.env.occupancy import xy_to_cell
 from tier_a.env_attitude.lidar2d import scan2d
 from tier_a.env_attitude.mapping import BLOCKED, FREE, UNKNOWN, BeliefMap
 

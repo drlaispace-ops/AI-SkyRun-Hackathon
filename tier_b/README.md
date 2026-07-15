@@ -22,7 +22,7 @@ conda run -n drones pip install -e ~/Desktop/gym-pybullet-drones tensorboard pyy
 conda run -n drones python -m pytest tier_b/tests   # 67 тестів
 conda run -n drones python tier_b/train_ppo.py      # 2M кроків, ~1 год на M4
 conda run -n drones python tier_b/train_sac.py      # 2M кроків, довше
-conda run -n drones python tier_b/compare.py        # PPO vs SAC → reports/
+conda run -n drones python tier_b/compare.py        # PPO vs SAC → tier_b/reports/
 conda run -n drones python tier_b/viz_lidar.py --model tier_b/runs/ppo/seed0/final_model.zip
 ```
 
@@ -121,7 +121,7 @@ XOZ додає 4 (±x, ±z уже є); 4 «бісектрисні» великі
 крізь 0.26 м вимагав би ±1 см точності при ширині корпусу 0.24 м). Це саме
 той маневр, який Tier-A+ із фіксованою hover-тягою виконати не міг фізично.
 
-**Тренування** (за monitor CSV; повні криві — `reports/tier_b_ppo_vs_sac.png`):
+**Тренування** (за monitor CSV; повні криві — `tier_b/reports/tier_b_ppo_vs_sac.png`):
 
 | algo | епізодів | макс. рівень | per-level success (успіхи/епізоди) |
 |---|---|---|---|
@@ -149,7 +149,7 @@ XOZ додає 4 (±x, ±z уже є); 4 «бісектрисні» великі
 ~24% на L5 (поріг переходу 70%). Це виміряна стеля бюджету, не приховуємо:
 наступний крок — довший бюджет або warm-start із чекпоінта L5.
 
-**Артефакти** (у `reports/`):
+**Артефакти** (у `tier_b/reports/`):
 - `tier_b_progress_ppo.mp4` — дуга «врізається → маневрує» по чекпоінтах
   100k…1.9M (на 1.7M: колізія після 2 воріт; на 1.9M: чиста траса).
 - `tier_b_blender_ppo_L3.mp4` + `.blend` — Blender-рендер успішного прольоту

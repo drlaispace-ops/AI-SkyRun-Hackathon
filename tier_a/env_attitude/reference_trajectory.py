@@ -23,7 +23,7 @@ import numpy as np
 
 from tier_a.env_attitude.constants import CRUISE_SPEED, FLY_Z, GRAVITY, N_TREES_ATTITUDE
 from tier_a.env_attitude.forest import make_forest
-from oracle.astar import is_feasible, optimal_path_xy, string_pull
+from tier_d.oracle.astar import is_feasible, optimal_path_xy, string_pull
 
 # --- trajectory-shape constants (pedagogical simplification, not physics) --
 DS: float = 0.05  # m, dense-resampling step
@@ -166,7 +166,7 @@ def build_local_reference(
     already at cruise speed), which is how ``env_attitude.scenarios``'s local
     gauntlet uses this function.
     """
-    from env.constants import TREE_R
+    from tier_d.env.constants import TREE_R
 
     waypoints_xy = np.array([start_xy, goal_xy], dtype=float)
     if not _segment_clear(waypoints_xy[0], waypoints_xy[1], trees, TREE_R):

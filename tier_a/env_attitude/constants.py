@@ -16,7 +16,7 @@ from __future__ import annotations
 import itertools
 import math
 
-from env.constants import TREE_R  # noqa: F401 -- re-exported, single source of truth
+from tier_d.env.constants import TREE_R  # noqa: F401 -- re-exported, single source of truth
 
 # --- forest sparsity for this track: a short lap, not the full forest ------
 N_TREES_ATTITUDE: int = 8

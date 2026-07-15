@@ -15,43 +15,55 @@ never become core dependencies.
 
 Build status: phases 0–6 complete and tested. Phase 7 (Webots) partial — the
 bridge logic is tested, the simulator is not installed. Phase 8 (packaging) not
-started. See `README.md` for commands and `reports/report.md` for validation.
+started. See `README.md` for commands and `tier_d/reports/report.md` for validation.
 
-`AI-SkyRun-build-plan.md` (Ukrainian) is the original plan. Where it and the code
-disagree, the code is now the truth, and this file records why.
+`tier_d/AI-SkyRun-build-plan.md` (Ukrainian) is the original plan. Where it and the code
+disagree, the code is now the truth, and this file records why. (The plan's
+paths predate the tier layout below and are kept verbatim as a historical
+artifact.)
+
+## Tier layout
+
+| folder | track | stack |
+|---|---|---|
+| `tier_d/` | the base **2D** kit this file mostly describes: grid MDP, A* oracle, tabular Q-learning, APF foil, 2D LIDAR viz, scoring, scaffold | main venv (numpy/matplotlib) |
+| `tier_a/` | 6DOF attitude control along a reference path; ends in the measured fixed-thrust physics veto | main venv (+optional torch for DQN) |
+| `tier_b/` | CTBR pirouette in gym-pybullet-drones, PPO vs SAC | conda env `drones` only |
+
+Each tier folder has a `CONCEPT.md` with the task concept and open work.
 
 ## Commands
 
 ```bash
 source .venv/bin/activate
-pytest                                # 125 tests, ~11 s
-pytest tests/test_invariants.py -v    # the six invariants alone
-pytest tests/test_env.py::test_name   # a single test
+pytest                                # full suite: tier_d + tier_a + tier_b-numpy, ~1 min
+pytest tier_d/tests/test_invariants.py -v    # the six invariants alone
+pytest tier_d/tests/test_env.py::test_name   # a single test
 
-python -m scoring.precompute          # rebuild the L* cache (do this after ANY
+python -m tier_d.scoring.precompute          # rebuild the L* cache (do this after ANY
                                       #   change to a geometry constant)
-python -m scoring.harness             # leaderboard on hidden seeds
-python -m apf.compare                 # APF vs residual vs Q-learning
-python -m viz.report                  # regenerate every figure into reports/
+python -m tier_d.scoring.harness             # leaderboard on hidden seeds
+python -m tier_d.apf.compare                 # APF vs residual vs Q-learning
+python -m tier_d.viz.report                  # regenerate every figure into tier_d/reports/
 ```
 
 ## The six invariants
 
-Guarded by `tests/test_invariants.py`. Violating one yields a kit that **still
+Guarded by `tier_d/tests/test_invariants.py`. Violating one yields a kit that **still
 runs, still scores, and is silently wrong**.
 
-1. **Reproducibility.** `env/forest.py` ports `mulberry32` exactly. Same
-   `(n, seed)` → identical forest, in Python *and* in `viz/field_scanner.html`.
-   `tests/test_js_parity.py` pins both against a golden sequence. Changing the
+1. **Reproducibility.** `tier_d/env/forest.py` ports `mulberry32` exactly. Same
+   `(n, seed)` → identical forest, in Python *and* in `tier_d/viz/field_scanner.html`.
+   `tier_d/tests/test_js_parity.py` pins both against a golden sequence. Changing the
    RNG invalidates every cached `L*`.
 
 2. **State = experience, not map.** The agent's state is a bare cell index.
-   `agent/qlearning.py` never touches `env.trees` or `env.blocked` — enforced by
+   `tier_d/agent/qlearning.py` never touches `env.trees` or `env.blocked` — enforced by
    a `BlindEnv` wrapper that raises, plus a source-level guard. If the agent can
    see where trees are, it is doing cartography, not RL.
 
-3. **One collision radius.** `env/occupancy.py` is the *only* place `TREE_R` is
-   applied. `env/gridworld.py` and `oracle/astar.py` both call
+3. **One collision radius.** `tier_d/env/occupancy.py` is the *only* place `TREE_R` is
+   applied. `tier_d/env/gridworld.py` and `tier_d/oracle/astar.py` both call
    `occupancy_grid()`; neither reimplements it, and both apply the same
    no-corner-cutting rule. This is what makes `efficiency = L*/L ≤ 1` hold.
 
@@ -62,10 +74,10 @@ runs, still scores, and is silently wrong**.
    zero, and shaped/unshaped agents both converge to exactly `L*`.
 
 5. **Hidden ≠ public.** `HIDDEN_SEEDS` never used in training or tuning.
-   They still live in `scoring/seeds.py`; move them out before the event.
+   They still live in `tier_d/scoring/seeds.py`; move them out before the event.
 
 6. **`V(s)` is a navigation function.** One minimum, at the goal, no local traps.
-   Verified against `oracle/value_iteration.dijkstra_cost_to_go` via
+   Verified against `tier_d/oracle/value_iteration.dijkstra_cost_to_go` via
    `has_single_minimum`, not asserted.
 
 ## Things that are easy to get wrong here
@@ -76,7 +88,7 @@ bootstrap through a real terminal, and zero `Φ` only at real terminals.
 Conflating the two is the classic silent value-leak.
 
 **The goal's Q row is never updated** (it is terminal), so it stays at 0.
-Anything reading `argmax Q[goal]` gets action 0. This bit `webots/bridge.py`,
+Anything reading `argmax Q[goal]` gets action 0. This bit `tier_d/webots/bridge.py`,
 which now homes on the goal point once inside the goal cell.
 
 **`max_a Q` cannot see the collision penalty**, because the best action never
@@ -96,18 +108,18 @@ smoothed path would make `η = 1.0` unreachable by construction.
 
 ## The APF track
 
-`apf/` rebuilds the artificial-potential-field method the concept doc discarded,
+`tier_d/apf/` rebuilds the artificial-potential-field method the concept doc discarded,
 as a **controlled foil**. It reads tree coordinates and therefore **violates
 invariant 2 on purpose**. Never score it against student submissions.
 
 Its value is a demonstration: classical APF stalls in local minima on ~34% of
 feasible forests (it never collides — a correct repulsive field fails by
 stalling), while the map-blind Q-learner solves those same forests. Gains are
-chosen by `apf/gain_sweep.py` so the baseline is fair rather than a strawman.
+chosen by `tier_d/apf/gain_sweep.py` so the baseline is fair rather than a strawman.
 
 ## Experiments: wind ablation
 
-`env_wind/` (+ `scaffold/starter_wind.ipynb`) and `experiments/compare_wind.py`
+`tier_d/env_wind/` (+ `tier_d/scaffold/starter_wind.ipynb`) and `tier_d/experiments/compare_wind.py`
 form a controlled comparison: same agent, same hyperparameters, but deterministic
 baseline vs 5% stochastic action replacement (simulated wind gusts).
 
@@ -118,7 +130,7 @@ uncertainty) needs different strategies than our idealized deterministic grid.
 
 ## Environment constants
 
-All in `env/constants.py`. Changing any of them invalidates `scoring/cache_Lstar.json`.
+All in `tier_d/env/constants.py`. Changing any of them invalidates `tier_d/scoring/cache_Lstar.json`.
 
 | | |
 |---|---|
@@ -161,22 +173,22 @@ check. Don't start phase N until N−1 is green.
 ## Related
 
 `/Users/drl-6/Desktop/RunSky/` is a predecessor project (PyBullet + PPO, a
-different concept). `oracle/astar.py` is ported from its `src/utils.py`. Nothing
+different concept). `tier_d/oracle/astar.py` is ported from its `src/utils.py`. Nothing
 else there is reusable; it has no mulberry32, no APF, no tabular Q-learning.
 
 ---
 
 ## Стисло (українською)
 
-Повний план — в `AI-SkyRun-build-plan.md`. Тут лише те, що не можна порушувати.
+Повний план — в `tier_d/AI-SkyRun-build-plan.md`. Тут лише те, що не можна порушувати.
 
 **Шість інваріантів:**
 
 1. **Відтворюваність.** Seeded `mulberry32`; однакові `seed`+`N` → байт-у-байт
-   однаковий ліс. Однаково в Python і в JS (`viz/field_scanner.html`).
+   однаковий ліс. Однаково в Python і в JS (`tier_d/viz/field_scanner.html`).
 2. **Стан = досвід, не мапа.** Координати дерев **ніколи** не в стані агента.
    Лише клітинка. Інакше це картографування, а не RL.
-3. **Однаковий радіус колізії.** Одна константа `TREE_R` у `env/occupancy.py`,
+3. **Однаковий радіус колізії.** Одна константа `TREE_R` у `tier_d/env/occupancy.py`,
    яку викликають і середовище, і оракул. Тоді `efficiency = L*/L ≤ 1`.
 4. **Shaping зберігає оптимум.** Лише потенціал-орієнтований:
    `F = γ·Φ(s′) − Φ(s)`, `Φ = −відстань до цілі`, **і `Φ(термінал) = 0`**.
@@ -186,7 +198,7 @@ else there is reusable; it has no mulberry32, no APF, no tabular Q-learning.
 **Порядок фаз суворий.** Кожна фаза завершується перевіркою. Не переходь до фази
 N, доки тести фази N−1 не зелені.
 
-**Трек APF (`apf/`) навмисне порушує інваріант 2** — він читає координати дерев.
+**Трек APF (`tier_d/apf/`) навмисне порушує інваріант 2** — він читає координати дерев.
 Це контрольований контрприклад, а не змагальний агент. Ніколи не оцінюй ним учнів.
 
 <!-- rtk-instructions v2 -->

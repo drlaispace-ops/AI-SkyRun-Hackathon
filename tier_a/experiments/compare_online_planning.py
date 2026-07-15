@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import sys
 import pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent.parent))
 
 import argparse
 
@@ -42,7 +42,7 @@ import math
 from tier_a.agent.hybrid_attitude import pd_action
 from tier_a.env_attitude.constants import DT, N_TREES_ATTITUDE
 from tier_a.env_attitude.env import AttitudeEnv
-from oracle.astar import optimal_length
+from tier_d.oracle.astar import optimal_length
 
 K_P_LAT = 0.6
 K_D_LAT = 0.6
@@ -114,7 +114,7 @@ def outcome(r: dict) -> str:
     return "timeout"
 
 
-def plot_comparison(results: list[dict], out_path: str = "reports/tier_a_online_planning_comparison.png") -> None:
+def plot_comparison(results: list[dict], out_path: str = "tier_a/reports/tier_a_online_planning_comparison.png") -> None:
     seeds = [r["seed"] for r in results]
     n = len(seeds)
 

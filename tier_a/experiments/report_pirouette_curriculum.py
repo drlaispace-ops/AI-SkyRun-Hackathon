@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import sys
 import pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent.parent))
 
 import argparse
 import json
@@ -86,7 +86,7 @@ def outcome(cond: dict) -> str:
     return "timeout"
 
 
-def plot_report(results: list[dict], out_path: str = "reports/tier_a_pirouette_curriculum.png") -> None:
+def plot_report(results: list[dict], out_path: str = "tier_a/reports/tier_a_pirouette_curriculum.png") -> None:
     seeds = [r["seed"] for r in results]
     n = len(seeds)
     colors = {"success": "#1a7f37", "collision": "#cf222e", "departed": "#bf8700", "timeout": "#57606a"}
@@ -149,9 +149,9 @@ def main():
     print()
     print(f"Final success rate: transfer {n_transfer}/{n}   scratch {n_scratch}/{n}")
 
-    with open("reports/tier_a_pirouette_seeds_data.json", "w") as f:
+    with open("tier_a/reports/tier_a_pirouette_seeds_data.json", "w") as f:
         json.dump(results, f, indent=2)
-    print("wrote reports/tier_a_pirouette_seeds_data.json")
+    print("wrote tier_a/reports/tier_a_pirouette_seeds_data.json")
 
     if not a.no_plot:
         plot_report(results)

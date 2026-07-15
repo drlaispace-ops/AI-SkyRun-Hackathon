@@ -17,13 +17,13 @@ import argparse
 import sys
 import pathlib
 
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent.parent))
 
 import numpy as np
 
 from tier_a.env_attitude.env import AttitudeEnv
 from tier_a.env_attitude.constants import N_TREES_ATTITUDE
-from scoring.seeds import PUBLIC_SEEDS
+from tier_d.scoring.seeds import PUBLIC_SEEDS
 
 try:
     from tier_a.agent.qnet_attitude import train_attitude, greedy_rollout_attitude

@@ -25,7 +25,7 @@ from tier_a.env_attitude.constants import (
 from tier_a.env_attitude.env import AttitudeEnv
 from tier_a.env_attitude.occupancy import collides
 from tier_a.env_attitude.reference_trajectory import build_reference
-from oracle.astar import is_feasible
+from tier_d.oracle.astar import is_feasible
 
 
 # --- dynamics ----------------------------------------------------------------
@@ -113,7 +113,7 @@ def test_nearest_projection_sign_convention():
 # --- collision -------------------------------------------------------------
 def test_collides_exactly_at_tree_radius():
     trees = np.array([[5.0, 5.0]])
-    from env.constants import TREE_R
+    from tier_d.env.constants import TREE_R
 
     assert collides((5.0, 5.0), 1.6, trees)  # dead centre
     assert not collides((5.0 + TREE_R + 0.01, 5.0), 1.6, trees)  # just outside

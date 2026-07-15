@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from tier_a.agent.qtable_attitude import _bin, shaping_F
-from env.constants import TREE_R
+from tier_d.env.constants import TREE_R
 from tier_a.env_attitude.constants import ACTIONS_ATTITUDE, D_TAU, PHI_MAX_PIROUETTE
 from tier_a.env_attitude.env import AttitudeEnv
 from tier_a.env_attitude.occupancy import presented_half_width

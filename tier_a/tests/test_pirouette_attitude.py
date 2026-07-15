@@ -37,7 +37,7 @@ def test_roll_targets_include_zero_and_the_pirouette_limit():
 
 
 def test_proactive_margin_penalty_is_zero_when_clear_and_negative_when_close():
-    from env.constants import TREE_R
+    from tier_d.env.constants import TREE_R
 
     far = TREE_R + pa.presented_half_width(0.0) + pa.SAFE_MARGIN + 1.0
     assert pa.proactive_margin_penalty(0.0, far) == pytest.approx(0.0)
@@ -51,7 +51,7 @@ def test_proactive_margin_penalty_accounts_for_current_roll():
     """The same sensed lidar_min should be penalised less (or not at all)
     when the drone is already rolled -- presented_half_width shrinks, so
     the real margin against that same obstacle grows."""
-    from env.constants import TREE_R
+    from tier_d.env.constants import TREE_R
 
     lidar_min = TREE_R + pa.presented_half_width(0.0)  # exactly at the level-flight threshold
     penalty_level = pa.proactive_margin_penalty(0.0, lidar_min)

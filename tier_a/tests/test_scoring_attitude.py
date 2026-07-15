@@ -16,7 +16,7 @@ import numpy as np
 from tier_a.env_attitude.constants import N_TREES_ATTITUDE
 from tier_a.scoring.harness_attitude import ScoreAttitude, evaluate_attitude, leaderboard, random_agent
 from tier_a.scoring.precompute_attitude import build_cache_attitude
-from scoring.seeds import HIDDEN_SEEDS, PUBLIC_SEEDS
+from tier_d.scoring.seeds import HIDDEN_SEEDS, PUBLIC_SEEDS
 
 
 def test_cache_covers_every_seed_and_flags_feasibility():

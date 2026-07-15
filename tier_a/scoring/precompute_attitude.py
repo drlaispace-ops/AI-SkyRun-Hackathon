@@ -3,7 +3,7 @@ the hot loop during the event.
 
 Writes ``scoring/cache_Lref_attitude.json``. Infeasible seeds are recorded
 with ``"Lref": null`` so the harness can exclude them automatically, mirroring
-``scoring/precompute.py``'s ``cache_Lstar.json`` convention exactly.
+``tier_d/scoring/precompute.py``'s ``cache_Lstar.json`` convention exactly.
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ from pathlib import Path
 from tier_a.env_attitude.constants import N_TREES_ATTITUDE
 from tier_a.env_attitude.forest import make_forest
 from tier_a.env_attitude.reference_trajectory import build_reference
-from oracle.astar import is_feasible
-from scoring.seeds import HIDDEN_SEEDS, PUBLIC_SEEDS
+from tier_d.oracle.astar import is_feasible
+from tier_d.scoring.seeds import HIDDEN_SEEDS, PUBLIC_SEEDS
 
 CACHE = Path(__file__).parent / "cache_Lref_attitude.json"
 

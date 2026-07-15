@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from env.constants import TREE_R
+from tier_d.env.constants import TREE_R
 from tier_a.env_attitude.lidar3d import (
     LIDAR_RANGE_3D,
     N_CIRCLES_DENSE,

@@ -25,10 +25,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from env.occupancy import cell_center, xy_to_cell
+from tier_d.env.occupancy import cell_center, xy_to_cell
 from tier_a.env_attitude.constants import LEAD_IN, LOOKAHEAD_CELLS, REPLAN_EVERY_STEPS
 from tier_a.env_attitude.mapping import BeliefMap
-from oracle.astar import astar
+from tier_d.oracle.astar import astar
 
 
 @dataclass

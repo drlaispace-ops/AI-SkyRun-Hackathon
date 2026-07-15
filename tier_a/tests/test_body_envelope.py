@@ -14,7 +14,7 @@ import math
 import numpy as np
 import pytest
 
-from env.constants import TREE_R
+from tier_d.env.constants import TREE_R
 from tier_a.env_attitude.constants import H_BODY, R_BODY
 from tier_a.env_attitude.occupancy import collides, collides_oriented, presented_half_width
 from tier_a.env_attitude.scenarios import build_local_gauntlet_env

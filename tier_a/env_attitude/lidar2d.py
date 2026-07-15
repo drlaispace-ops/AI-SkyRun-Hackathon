@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from env.constants import LIDAR_RANGE, LIDAR_RAYS, TREE_R
-from env.lidar import _ray_box, _ray_circle
+from tier_d.env.constants import LIDAR_RANGE, LIDAR_RAYS, TREE_R
+from tier_d.env.lidar import _ray_box, _ray_circle
 
 N_RAYS_2D = LIDAR_RAYS
 LIDAR_RANGE_2D = LIDAR_RANGE

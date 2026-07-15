@@ -7,8 +7,8 @@ import math
 import numpy as np
 import pytest
 
-from env.occupancy import GOAL_CELL, START_CELL, cell_center, xy_to_cell
-from env.constants import GOAL_XY, START_XY
+from tier_d.env.occupancy import GOAL_CELL, START_CELL, cell_center, xy_to_cell
+from tier_d.env.constants import GOAL_XY, START_XY
 from tier_a.env_attitude.mapping import BeliefMap
 from tier_a.env_attitude.online_planner import OnlinePlanner, PlannerConfig
 

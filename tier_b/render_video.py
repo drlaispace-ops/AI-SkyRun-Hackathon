@@ -4,9 +4,9 @@ chase-cam кадри (TinyRenderer) → ffmpeg mp4. Видно шлях
 «врізається → маневрує» без уповільнення тренування (усе постфактум).
 
     conda run -n drones python tier_b/render_video.py \
-        --ckpt-dir tier_b/runs/ppo/seed0/ckpt --level 2 --out reports/tier_b_progress_ppo.mp4
+        --ckpt-dir tier_b/runs/ppo/seed0/ckpt --level 2 --out tier_b/reports/tier_b_progress_ppo.mp4
     conda run -n drones python tier_b/render_video.py \
-        --model tier_b/runs/ppo/seed0/final_model.zip --level 2 --out reports/tier_b_final_ppo.mp4
+        --model tier_b/runs/ppo/seed0/final_model.zip --level 2 --out tier_b/reports/tier_b_final_ppo.mp4
 """
 
 from __future__ import annotations

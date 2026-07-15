@@ -156,7 +156,7 @@ class AttitudeEnv:
 
         This is a *sensor* read, not map access: it costs the caller a scan
         and returns only range, the same trust boundary the base kit already
-        grants Tier 3's 2D LIDAR (``env/lidar.py``). Used by
+        grants Tier 3's 2D LIDAR (``tier_d/env/lidar.py``). Used by
         ``agent.qtable_attitude``'s discretized state; the continuous DQN
         variant (``agent/qnet_attitude.py``) never calls this.
         """

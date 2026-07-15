@@ -37,7 +37,7 @@ from tier_a.agent.qnet_attitude import HistoryAttitude, QNet, greedy_rollout_att
 from tier_a.env_attitude.constants import N_TREES_ATTITUDE
 from tier_a.env_attitude.env import AttitudeEnv
 from tier_a.scoring.precompute_attitude import load_cache_attitude
-from scoring.seeds import HIDDEN_SEEDS, PUBLIC_SEEDS
+from tier_d.scoring.seeds import HIDDEN_SEEDS, PUBLIC_SEEDS
 
 AttitudeAgentFactory = Callable[[AttitudeEnv, int, int], tuple[QNet, HistoryAttitude]]
 
@@ -137,7 +137,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description="AI SkyRun Tier-A (attitude) scoring harness")
     p.add_argument("--public", action="store_true", help="score on PUBLIC seeds (self-check)")
     p.add_argument("--episodes", type=int, default=TRAIN_BUDGET_EPISODES_ATTITUDE)
-    p.add_argument("--csv", type=Path, default=Path("reports/leaderboard_attitude.csv"))
+    p.add_argument("--csv", type=Path, default=Path("tier_a/reports/leaderboard_attitude.csv"))
     args = p.parse_args()
 
     seeds = PUBLIC_SEEDS if args.public else HIDDEN_SEEDS
